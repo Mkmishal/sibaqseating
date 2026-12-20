@@ -1,0 +1,2228 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arena 3D Seating Map</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Three.js (r128) & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0f19;
+            color: #f8fafc;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.76);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        }
+
+        .btn-active {
+            background: rgba(37, 99, 235, 0.9);
+            border-color: rgba(96, 165, 250, 0.6);
+            color: #ffffff;
+            box-shadow: 0 0 16px rgba(37, 99, 235, 0.5);
+        }
+
+        .control-btn {
+            transition: all 0.2s ease;
+        }
+
+        .control-btn:hover:not(.btn-active) {
+            background: rgba(51, 65, 85, 0.85);
+            color: #ffffff;
+        }
+
+        .search-results::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .search-results::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .search-results::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 999px;
+        }
+
+        .legend-item {
+            transition: all 0.18s ease;
+        }
+
+        .legend-item:hover {
+            background: rgba(51, 65, 85, 0.5);
+        }
+
+        .legend-item.active-filter {
+            background: rgba(51, 65, 85, 0.75);
+            box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.35);
+        }
+
+        .order-pill {
+            transition: all 0.18s ease;
+        }
+
+        .order-pill:hover:not(.order-pill-active) {
+            background: rgba(51, 65, 85, 0.75);
+            color: #ffffff;
+        }
+
+        .order-pill-active {
+            background: rgba(6, 182, 212, 0.22);
+            border-color: rgba(34, 211, 238, 0.65);
+            color: #67e8f9;
+            box-shadow: 0 0 10px rgba(6, 182, 212, 0.2);
+        }
+
+        .legend-item.dimmed-filter {
+            opacity: 0.4;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- 3D WebGL Canvas Container -->
+    <div id="canvas-container"></div>
+
+    <!-- Hover Tooltip -->
+    <div id="hover-tooltip"
+        class="fixed z-30 pointer-events-none hidden glass-panel rounded-xl px-3 py-2 text-xs max-w-[240px]">
+        <div class="flex items-center gap-2">
+            <span id="tooltip-dot" class="h-2.5 w-2.5 rounded-full shrink-0"></span>
+            <span id="tooltip-chest" class="font-bold text-white tracking-wide"></span>
+            <span id="tooltip-seat" class="ml-auto text-[10px] text-slate-400 font-medium whitespace-nowrap"></span>
+        </div>
+        <div id="tooltip-name" class="mt-0.5 font-semibold text-slate-100 truncate"></div>
+        <div id="tooltip-meta" class="mt-0.5 text-[10px] text-slate-400 flex items-center justify-between gap-2"></div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
+        <!-- Brand / Title -->
+        <div class="glass-panel flex items-center gap-3 rounded-xl px-4 py-2.5">
+            <div
+                class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm md:text-base font-bold tracking-wide text-white leading-tight">ARENA 3D SEATING MAP
+                </h1>
+                <p id="header-subtitle" class="text-[11px] text-slate-400 leading-tight">20 Columns &bull; 11 Rows
+                    &bull; 211 Students / 220 Seats</p>
+            </div>
+        </div>
+
+        <!-- Center Sheet Sync Pill / Button -->
+        <button id="btn-sync" title="Click to refresh data from Google Sheet"
+            class="glass-panel control-btn flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide text-slate-200 border border-slate-600/40">
+            <span id="sync-dot" class="h-2 w-2 rounded-full bg-amber-400"></span>
+            <span id="sync-label">Snapshot Data</span>
+            <svg id="sync-icon" class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                </path>
+            </svg>
+        </button>
+
+        <!-- View Mode Controls -->
+        <div class="glass-panel flex items-center gap-1.5 rounded-xl p-1.5">
+            <button id="btn-orbit"
+                class="control-btn btn-active rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M21 12a9 9 0 11-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 3v5h-5"></path>
+                </svg>
+                Orbit
+            </button>
+            <button id="btn-top"
+                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                    <path d="M3 9h18M9 21V9"></path>
+                </svg>
+                Top-Down
+            </button>
+            <button id="btn-front"
+                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z">
+                    </path>
+                </svg>
+                Front
+            </button>
+            <button id="btn-reset"
+                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                    </path>
+                </svg>
+                Reset
+            </button>
+        </div>
+    </header>
+
+    <!-- Search, Seating Order & Filter Panel (Top-Left) -->
+    <div class="fixed top-20 left-4 md:left-6 z-20 w-72 max-h-[calc(100vh-8.5rem)] overflow-y-auto search-results space-y-2.5 pr-0.5">
+        <div class="glass-panel rounded-2xl p-2.5">
+            <div class="relative flex items-center">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none"
+                    stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z"></path>
+                </svg>
+                <input id="search-input" type="text" autocomplete="off" placeholder="Search chest no. or name..."
+                    class="w-full rounded-xl bg-slate-900/70 border border-slate-700/60 pl-9 pr-8 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/70 focus:ring-1 focus:ring-cyan-400/40" />
+                <button id="search-clear"
+                    class="hidden absolute right-2 rounded-md p-1 text-slate-400 hover:text-white transition"
+                    title="Clear search">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            <div id="search-results" class="search-results hidden mt-2 max-h-60 overflow-y-auto space-y-1"></div>
+        </div>
+
+        <!-- Seating Order Switcher -->
+        <div class="glass-panel rounded-2xl p-2.5">
+            <div class="flex items-center justify-between px-1 mb-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Seating Order</span>
+                <button id="btn-toggle-custom-order" type="button"
+                    class="text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 transition flex items-center gap-1">
+                    <span id="custom-order-toggle-label">Customize</span>
+                    <svg id="custom-order-chevron" class="w-3 h-3 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1">
+                <button type="button" data-order-mode="sheet"
+                    class="order-pill order-pill-active rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
+                    title="Exact order from Google Sheet">
+                    Sheet
+                </button>
+                <button type="button" data-order-mode="bidaya-to-aliya"
+                    class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
+                    title="Bidāyah → Ūlā → Thāniyah → Thānawiyyah → ʿĀliyah">
+                    Bidāyah &rarr;
+                </button>
+                <button type="button" data-order-mode="aliya-to-bidaya"
+                    class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
+                    title="ʿĀliyah → Thānawiyyah → Thāniyah → Ūlā → Bidāyah">
+                    ʿĀliyah &rarr;
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1 mt-1.5">
+                <button type="button" data-fill-mode="snake"
+                    class="order-pill order-pill-active rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1 text-[10px] font-semibold text-slate-300 truncate"
+                    title="Row 1: Left → Right, Row 2: Right → Left, Row 3: Left → Right...">
+                    Snake (L&rarr;R, R&rarr;L)
+                </button>
+                <button type="button" data-fill-mode="ltr"
+                    class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1 text-[10px] font-semibold text-slate-300 truncate"
+                    title="Every row fills Left → Right">
+                    All Left &rarr; Right
+                </button>
+            </div>
+
+            <div id="order-summary" class="mt-2 px-1 text-[10px] text-slate-400 leading-snug truncate">
+                Exact sheet order (A then N) &bull; Snake rows
+            </div>
+
+            <!-- Collapsible Custom Category Order Drawer -->
+            <div id="custom-order-drawer" class="hidden mt-2.5 pt-2.5 border-t border-slate-700/60 space-y-2">
+                <div id="custom-order-list" class="space-y-1"></div>
+                <label class="flex items-center gap-2 px-1 pt-1 cursor-pointer text-[11px] text-slate-300 select-none"
+                    title="When unchecked: A then N inside each category. When checked: all A categories first, then all N categories.">
+                    <input id="chk-separate-an" type="checkbox"
+                        class="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-cyan-500 focus:ring-cyan-400/50 accent-cyan-500" />
+                    <span>All A first, then all N</span>
+                </label>
+            </div>
+        </div>
+
+        <!-- Awards & Scores Highlight Filter -->
+        <div class="glass-panel rounded-2xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between px-1">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Awards &amp; Scores</span>
+                    <span id="filter-match-count"
+                        class="hidden rounded-full bg-cyan-500/20 border border-cyan-500/40 px-1.5 py-0.2 text-[9px] font-bold text-cyan-300 tabular-nums">
+                        0
+                    </span>
+                </div>
+                <button id="btn-clear-award-score" type="button"
+                    class="hidden text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 transition">
+                    Clear
+                </button>
+            </div>
+
+            <!-- Position & Grade Pills -->
+            <div>
+                <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-500 px-1 mb-1">Position / Grade</div>
+                <div id="award-filter-pills" class="flex flex-wrap gap-1"></div>
+            </div>
+
+            <!-- Score Range Pills -->
+            <div>
+                <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-500 px-1 mb-1">Score Range</div>
+                <div id="score-filter-pills" class="grid grid-cols-3 gap-1"></div>
+            </div>
+
+            <!-- Matching Names List (shown automatically when a filter is active) -->
+            <div id="filter-results-wrap" class="hidden pt-2 border-t border-slate-700/60 space-y-1.5">
+                <div class="flex items-center justify-between px-1">
+                    <span class="text-[9px] font-bold uppercase tracking-wider text-slate-400">Matching Students</span>
+                    <span class="text-[9px] text-slate-500">Top pts first</span>
+                </div>
+                <div id="filter-results-list" class="search-results max-h-52 overflow-y-auto space-y-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Floating Seat Inspector Panel (Top-Right) -->
+    <aside id="seat-inspector"
+        class="fixed top-20 right-4 md:right-6 z-20 w-80 glass-panel rounded-2xl p-4 transition-all duration-300 opacity-0 pointer-events-none translate-y-2">
+        <div class="flex items-center justify-between border-b border-slate-700/70 pb-3 mb-3">
+            <div class="flex items-center gap-2">
+                <span id="inspector-dot" class="h-3 w-3 rounded-sm bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-100">Seat Inspector</h2>
+            </div>
+            <button id="close-inspector"
+                class="rounded-lg p-1 text-slate-400 hover:bg-slate-700/60 hover:text-white transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+                </svg>
+            </button>
+        </div>
+
+        <div class="space-y-3">
+            <!-- Seat location & sheet order -->
+            <div class="flex items-start justify-between gap-2">
+                <div>
+                    <div id="inspector-title" class="text-base font-bold text-white leading-tight">Row 1, Seat 1</div>
+                    <div id="inspector-block" class="text-[11px] text-slate-400 mt-0.5">Block A (Columns 1–5)</div>
+                </div>
+                <span id="inspector-order"
+                    class="rounded-full px-2 py-0.5 text-[10px] font-bold bg-slate-800/90 text-slate-300 border border-slate-600/50 whitespace-nowrap">
+                    #1
+                </span>
+            </div>
+
+            <!-- Student content wrapper -->
+            <div id="inspector-student-body" class="space-y-2.5">
+                <!-- Category badge & Chest -->
+                <div class="rounded-xl bg-slate-900/65 border border-slate-700/50 p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <span id="inspector-chest"
+                                class="text-xs font-extrabold tracking-wider text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 rounded-md px-2 py-0.5">
+                                A5076
+                            </span>
+                            <span id="inspector-group"
+                                class="rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide border border-slate-600/50 bg-slate-800/80 text-slate-200">
+                                A
+                            </span>
+                        </div>
+                        <span id="inspector-category"
+                            class="rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-wide border">
+                            Category
+                        </span>
+                    </div>
+                    <div id="inspector-name" class="text-sm font-bold text-white leading-snug break-words">
+                        Student Name
+                    </div>
+                </div>
+
+                <!-- Points -->
+                <div
+                    class="flex items-center justify-between rounded-xl bg-slate-900/65 border border-slate-700/50 px-3 py-2.5">
+                    <span class="text-xs text-slate-400 font-medium">Points</span>
+                    <span id="inspector-point" class="text-lg font-extrabold text-white tabular-nums">0</span>
+                </div>
+
+                <!-- Positions & Grades -->
+                <div class="rounded-xl bg-slate-900/65 border border-slate-700/50 p-3">
+                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Positions &amp;
+                        Grades</div>
+                    <div id="inspector-badges" class="flex flex-wrap gap-1.5"></div>
+                </div>
+            </div>
+
+            <!-- Empty seat message -->
+            <div id="inspector-empty-body"
+                class="hidden rounded-xl bg-slate-900/65 border border-slate-700/50 p-4 text-center">
+                <div class="text-xs font-semibold text-slate-300">Unassigned / Empty Seat</div>
+                <div class="text-[11px] text-slate-500 mt-1">No student from the sheet is assigned to this chair.</div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Bottom-Left Subtle Controls Hint -->
+    <div
+        class="fixed bottom-4 left-4 md:left-6 z-20 hidden sm:flex items-center gap-2 glass-panel rounded-xl px-3.5 py-2 text-[11px] text-slate-300">
+        <span><strong class="text-white">Drag:</strong> Rotate</span>
+        <span class="text-slate-600">|</span>
+        <span><strong class="text-white">Right-Drag:</strong> Pan</span>
+        <span class="text-slate-600">|</span>
+        <span><strong class="text-white">Scroll:</strong> Zoom</span>
+        <span class="text-slate-600">|</span>
+        <span><strong class="text-cyan-300">Click Seat:</strong> Inspect</span>
+        <span class="text-slate-600">|</span>
+        <span><strong class="text-amber-300">Click Category:</strong> Filter</span>
+    </div>
+
+    <!-- Bottom-Right Category Legend with Live Counts & Filtering -->
+    <div class="fixed bottom-4 right-4 md:right-6 z-20 glass-panel rounded-2xl p-3 w-60">
+        <div class="flex items-center justify-between mb-2 px-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Categories</span>
+            <button id="btn-clear-filter"
+                class="hidden text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 transition">Show All</button>
+        </div>
+        <div id="legend-list" class="space-y-1 text-xs"></div>
+        <div class="mt-2 pt-1.5 border-t border-slate-700/50 px-1 flex items-center justify-between text-[9px] text-slate-400">
+            <span>Bright shade: <strong class="text-slate-200">A</strong></span>
+            <span>Deeper shade: <strong class="text-slate-200">N</strong></span>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ARENA 3D SEATING MAP
+         * Flat floor layout: 20 columns x 11 rows (220 seats total)
+         * Divided into 4 blocks of 5 columns with glowing aisle walkways.
+         * Integrated with Google Sheet tab: DATA_FOR_SEATING_AND_AWARDING
+         */
+
+        // Google Sheet Configuration
+        const SHEET_ID = '1Z1mzMUsWomyKfKZp8iWJrvkN7TOoK4si7mgrojrGAZk';
+        const SHEET_NAME = 'DATA_FOR_SEATING_AND_AWARDING';
+        const SHEET_CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(SHEET_NAME)}`;
+
+        // Embedded snapshot [CHEST, NAME, POINT, CATEGORY, POSITIONS_AND_GRADES] for instant load & offline fallback
+        const EMBEDDED_STUDENTS = [["A5076", "Fazalu Rahman PS", "21", "ʿᾹLIYAH", "-BFirstAFirstB"], ["A5045", "Mubashir CP", "20", "ʿᾹLIYAH", "FirstAFirstA"], ["A5075", "Muhammed Rashid M", "18", "ʿᾹLIYAH", "FirstBFirstB"], ["A5055", "Mohammed Thakiyudheen. L", "17", "ʿᾹLIYAH", "First-FirstA"], ["A5001", "Abdullah Fayiz M", "14", "ʿᾹLIYAH", "SecondBSecondB"], ["A5051", "Muhammed Riswan K", "14", "ʿᾹLIYAH", "ThirdBSecondA"], ["A5054", "Muhammed Sabeel", "14", "ʿᾹLIYAH", "SecondBThirdA"], ["A5040", "Sinan C K", "12", "ʿᾹLIYAH", "FirstA"], ["A5052", "Muhammed Rabeeh M", "11", "ʿᾹLIYAH", "Third-FirstA"], ["A5063", "Hasan Muhammad", "10", "ʿᾹLIYAH", "FirstA"], ["A5073", "Mohammed Rabeeh CK", "10", "ʿᾹLIYAH", "FirstA"], ["A5044", "Muhammed Ameen P", "10", "ʿᾹLIYAH", "SecondA"], ["A5080", "Muhammed Sahad N", "10", "ʿᾹLIYAH", "FirstA"], ["A5081", "MUHAMMED FADHIL V.P", "10", "ʿᾹLIYAH", "SecondA"], ["A5065", "Muhammed Hani M", "9", "ʿᾹLIYAH", "-BSecondB"], ["A5085", "Basim Sulaiman Kappil", "8", "ʿᾹLIYAH", "FirstB"], ["A5079", "Muhammed Muzzammil KC", "8", "ʿᾹLIYAH", "FirstB"], ["A5077", "Muhammed Muhsin KV", "8", "ʿᾹLIYAH", "SecondA"], ["A5064", "Muhammed Abdul Kader", "8", "ʿᾹLIYAH", "SecondB"], ["A5082", "Muhammed Musthafa C", "8", "ʿᾹLIYAH", "SecondA"], ["A5058", "Mehsil Farsan V M", "8", "ʿᾹLIYAH", "FirstB"], ["A5087", "Zuhair PP", "6", "ʿᾹLIYAH", "SecondB"], ["A5047", "Mohamed Hashim Ahmed", "6", "ʿᾹLIYAH", "ThirdB"], ["A5061", "Muhammed Munawar", "5", "ʿᾹLIYAH", "-A"], ["A5050", "Ansil Rahman", "5", "ʿᾹLIYAH", "-A"], ["A5056", "MUhammed Jubair K", "4", "ʿᾹLIYAH", "ThirdB"], ["A5131", "Muhammed Sinan", "4", "ʿᾹLIYAH", "ThirdB"], ["A5059", "Abdul Hayy KP", "3", "ʿᾹLIYAH", "Second-"], ["A5069", "Muhammed Farhan C P", "3", "ʿᾹLIYAH", "-B"], ["A5053", "Mohammed Shammas", "1", "ʿᾹLIYAH", "Third-"], ["A2120", "MUHAMMAD AYMAN ABDUSSAMAD", "29", "ŪLĀ", "-BFirstAFirstA"], ["A2125", "MOHAMMED SWALIH O", "20", "ŪLĀ", "-BSecondA-A"], ["A2122", "MUHAMMED BASITH PP", "20", "ŪLĀ", "FirstAFirstA"], ["A2126", "AHMAD RIZAN", "20", "ŪLĀ", "SecondAFirstA"], ["A2117", "ABDURAHEEM. M. P", "18", "ŪLĀ", "FirstASecondA"], ["A2139", "MUHAMMED NABEEH KT", "18", "ŪLĀ", "FirstASecondA"], ["A2146", "MUHAMMED AMEEN CM", "16", "ŪLĀ", "SecondAThirdBThirdB"], ["A2152", "MUHAMMED SHAHZAD", "15", "ŪLĀ", "Second-FirstA"], ["A2128", "RAYYAN AHMED BEHISHTH", "12", "ŪLĀ", "FirstA"], ["A2137", "MUHAMMED FAHEEM", "12", "ŪLĀ", "FirstA"], ["A2116", "MUHAMMED SHAREEF T", "11", "ŪLĀ", "-BSecondA"], ["A2141", "MUHAMMAD KASIM P", "8", "ŪLĀ", "SecondA"], ["A2151", "RAZI MUHAMMED. C", "8", "ŪLĀ", "ThirdA"], ["A2124", "MUHAMMED FINAN K", "6", "ŪLĀ", "ThirdA"], ["A2132", "ZAHRAN AHMED", "6", "ŪLĀ", "SecondB"], ["A2140", "Muhammed Nasif CK", "6", "ŪLĀ", "ThirdA"], ["A2123", "AMEENSHA K", "6", "ŪLĀ", "ThirdA"], ["A2138", "MUHAMMED MINHAL", "6", "ŪLĀ", "ThirdA"], ["A2118", "ZAYAN RASHID", "5", "ŪLĀ", "-A"], ["A2144", "MUHAMMED LABEEB CK", "5", "ŪLĀ", "-A"], ["A2129", "MUHAMMED MASOOD", "4", "ŪLĀ", "ThirdB"], ["A2143", "AHYAN MOHAMMED P", "4", "ŪLĀ", "ThirdB"], ["A2127", "MUHAMMED FARHAN NV", "3", "ŪLĀ", "-B"], ["A2147", "AQIB SHAMI S", "3", "ŪLĀ", "-B"], ["A2149", "MUHAMMED RUFAID", "3", "ŪLĀ", "-B"], ["A2119", "ABDULLAH V S", "3", "ŪLĀ", "-B"], ["A2131", "MUHAMMED RADEEF", "1", "ŪLĀ", "Third-"], ["A3202", "MUHAMMED NAEEM", "30", "THĀNIYAH", "SecondASecondBSecondBSecondA"], ["A3204", "MUHAMMMED NAJAH", "18", "THĀNIYAH", "SecondBThirdB-B-B"], ["A3201", "MUHAMMED RIYAN R", "17", "THĀNIYAH", "ThirdBSecondAFirst-"], ["A3219", "MUHAMMAD SHAMMAS.PK", "16", "THĀNIYAH", "SecondASecondA"], ["A3215", "MUHAMMED SIDAN TV", "15", "THĀNIYAH", "FirstA-B"], ["A3203", "MUHAMMED NISHAL", "13", "THĀNIYAH", "-BSecondA"], ["A3208", "MUHAMMED ADIL M", "10", "THĀNIYAH", "FirstA"], ["A3220", "LABEEB A", "10", "THĀNIYAH", "FirstA"], ["A3217", "AMJAD PC", "10", "THĀNIYAH", "FirstB"], ["A3209", "MUHAMMED HASAN GAZALI K", "8", "THĀNIYAH", "SecondA"], ["A3221", "MUHAMMED SHAMIL MP", "8", "THĀNIYAH", "FirstB"], ["A3231", "MUHAMMED SAVAD", "8", "THĀNIYAH", "ThirdA"], ["A3200", "AMEEN ABDUL HAMEED", "8", "THĀNIYAH", "SecondA"], ["A3222", "MUHAMMED VAJEEH", "6", "THĀNIYAH", "ThirdA"], ["A3226", "MUHAMMED SWABEEH", "6", "THĀNIYAH", "SecondB"], ["A3205", "FAHIM", "6", "THĀNIYAH", "ThirdA"], ["A3218", "MUHAMMED BISHR", "5", "THĀNIYAH", "-A"], ["A3210", "MUHAMMED SINAN K.P", "4", "THĀNIYAH", "ThirdB"], ["A3207", "SINAN PARAKKAL", "4", "THĀNIYAH", "ThirdB"], ["A3224", "SHAN SHABAS M", "3", "THĀNIYAH", "-B"], ["A3225", "MUHAMMED NAFRIN PK", "3", "THĀNIYAH", "-B"], ["A3227", "HABEEBURAHMAN EV", "3", "THĀNIYAH", "-B"], ["A3230", "MUHAMMAD SUROOR", "3", "THĀNIYAH", "-B"], ["A3213", "MUHAMMED ABSHAAR", "3", "THĀNIYAH", "-B"], ["A3211", "MOHAMMED ANAS V.P", "3", "THĀNIYAH", "-B"], ["A4218", "Nafih K", "36", "THĀNAWIYYAH", "FirstBFirstBSecondBThird-FirstB-B"], ["A4219", "Fahmudheen A", "35", "THĀNAWIYYAH", "SecondBSecondBSecondBFirstAFirst-"], ["A4239", "Muhammed Adnan C P", "25", "THĀNAWIYYAH", "FirstAFirstBThirdB-B"], ["A4225", "Muhammed Safvan KK", "16", "THĀNAWIYYAH", "-BFirstBFirst-"], ["A4243", "Abdullah Majid", "12", "THĀNAWIYYAH", "FirstA"], ["A4222", "Muhammad Irfan KP", "10", "THĀNAWIYYAH", "ThirdB-B-B"], ["A4223", "Muhammed Adil MT", "10", "THĀNAWIYYAH", "FirstB"], ["A4251", "Muhammed Shifan", "10", "THĀNAWIYYAH", "FirstB"], ["A4252", "Abdul Haseeb", "10", "THĀNAWIYYAH", "FirstB"], ["A4331", "SAYYID MUHAMMED SAHL SV", "10", "THĀNAWIYYAH", "FirstA"], ["A4235", "Hashim Hussain", "10", "THĀNAWIYYAH", "FirstA"], ["A4248", "Abdul Hadi KP", "8", "THĀNAWIYYAH", "FirstB"], ["A4244", "Afthah Muhammed NV", "8", "THĀNAWIYYAH", "FirstB"], ["A4236", "Muhammed Anas P", "8", "THĀNAWIYYAH", "SecondA"], ["A4242", "Muhammed Shoubar", "8", "THĀNAWIYYAH", "SecondA"], ["A4254", "Shahabas C", "8", "THĀNAWIYYAH", "SecondA"], ["A4233", "Muhammed Ashmil", "7", "THĀNAWIYYAH", "-A"], ["A4250", "Muhammed Thameem", "7", "THĀNAWIYYAH", "-A"], ["A4237", "Muhammed Shammas A", "6", "THĀNAWIYYAH", "ThirdA"], ["A4253", "Muhammed Shadin Tk", "5", "THĀNAWIYYAH", "-B"], ["A4240", "Muhammed Yaseen Km", "4", "THĀNAWIYYAH", "ThirdB"], ["A4229", "Shameem M", "4", "THĀNAWIYYAH", "ThirdB"], ["A4245", "Muhammed Nihal C", "3", "THĀNAWIYYAH", "-B"], ["A4226", "Muhammed Murshid", "3", "THĀNAWIYYAH", "-B"], ["A4227", "Muhammed Nihad K", "3", "THĀNAWIYYAH", "-B"], ["A4231", "Muhammed Sabiq P", "1", "THĀNAWIYYAH", "Third-"], ["A1153", "ALEN A HILAL", "32", "BIDĀYAH", "FirstBSecondAThirdAFirstA"], ["A1152", "MOHAMED AFLAH.A", "26", "BIDĀYAH", "FirstA-B-BFirstA"], ["A1148", "SALMAN AHMAD.VH", "25", "BIDĀYAH", "FirstA-BFirstA"], ["A1151", "MUHAMMED NIHAL P", "20", "BIDĀYAH", "FirstAFirstA"], ["A1161", "MUHAMMAD SHEBIN", "16", "BIDĀYAH", "FirstBSecondB"], ["A1155", "TAJ MUHAMMED", "15", "BIDĀYAH", "FirstB-B"], ["A1149", "MUHAMMED HISHAM", "10", "BIDĀYAH", "FirstA"], ["A1154", "MUHAMMED SIBHATHULLA K", "10", "BIDĀYAH", "FirstA"], ["A1159", "MUHAMMAD SHAZIM P", "8", "BIDĀYAH", "SecondB"], ["A1171", "MUHAMMED NASAL P", "8", "BIDĀYAH", "ThirdA"], ["A1172", "MUHAMMED HASHIR ALI", "6", "BIDĀYAH", "SecondB"], ["A1170", "MUHAMMED THAMEEM", "5", "BIDĀYAH", "-A"], ["A1156", "MUHAMMED THOYYIB", "5", "BIDĀYAH", "-A"], ["A1157", "MUHAMMED ARZAN CV", "5", "BIDĀYAH", "-A"], ["A1162", "ABDU RAHEEM K K", "3", "BIDĀYAH", "-B"], ["A1165", "MUHAMMED SWALIH TV", "3", "BIDĀYAH", "-B"], ["A1168", "HAMDHAN KM", "3", "BIDĀYAH", "-B"], ["A1150", "AFNAN S", "3", "BIDĀYAH", "-B"], ["N5035", "NOOR HASAN", "25", "ʿᾹLIYAH", "ThirdBFirstAFirstAThird-"], ["N5109", "MD SAIDUZZAMA", "21", "ʿᾹLIYAH", "FirstASecond-SecondB"], ["N5034", "Mohammed Zeeshan Shaikh", "19", "ʿᾹLIYAH", "ThirdBFirst-FirstA"], ["N5046", "Sufiyan Ahamad Raza", "16", "ʿᾹLIYAH", "ThirdBFirstA"], ["N5040", "MD SAMDANI RAZA", "13", "ʿᾹLIYAH", "FirstBSecond-"], ["N5069", "MD MUSHARRAF RAZA", "10", "ʿᾹLIYAH", "FirstA"], ["N5026", "Muhammad Raza", "10", "ʿᾹLIYAH", "FirstA"], ["N5036", "Mohammed Sabir", "10", "ʿᾹLIYAH", "FirstB"], ["N5143", "Mohd Rayyan", "10", "ʿᾹLIYAH", "FirstA"], ["N5033", "Md Masood Ansari", "10", "ʿᾹLIYAH", "FirstB"], ["N5030", "Mohammed Farhan khan", "9", "ʿᾹLIYAH", "ThirdB-B"], ["N5028", "Syed Fazal", "8", "ʿᾹLIYAH", "SecondB"], ["N5076", "MOMIN MOHD UMAR ATEEQ", "6", "ʿᾹLIYAH", "-B-B"], ["N5108", "SADAF ZIYA", "6", "ʿᾹLIYAH", "-B-B"], ["N5024", "Basharat kareem", "6", "ʿᾹLIYAH", "ThirdA"], ["N5045", "Muneebburr Raheman", "6", "ʿᾹLIYAH", "SecondB"], ["N5144", "MD ROTIBUL SK", "5", "ʿᾹLIYAH", "-A"], ["N5029", "Ansari Sarfaraz Alam", "4", "ʿᾹLIYAH", "ThirdB"], ["N5073", "Mohammad Kaunain", "3", "ʿᾹLIYAH", "-B"], ["N5037", "Mohammed zaid", "3", "ʿᾹLIYAH", "-B"], ["N5107", "MO. TARIQUE ATAHAR", "3", "ʿᾹLIYAH", "Second-"], ["N2108", "ARIF IQBAL", "37", "ŪLĀ", "SecondBFirstA-BFirstBFirstA"], ["N2113", "MOHD HARIS", "27", "ŪLĀ", "-BThirdBFirstASecondB"], ["N2110", "MD SIBTEN RAJA", "22", "ŪLĀ", "FirstAFirstA"], ["N2100", "Sikandar Alam", "19", "ŪLĀ", "ThirdBFirstA-B"], ["N2101", "Hifzur Rahman", "16", "ŪLĀ", "FirstAThirdA"], ["N2102", "Md Said Ansari", "15", "ŪLĀ", "First-SecondA"], ["N2099", "Md Ijamamul Ansari", "15", "ŪLĀ", "-BSecondA"], ["N2111", "AMIR RAZA", "14", "ŪLĀ", "SecondBSecondA"], ["N2107", "Shayan Hussain", "13", "ŪLĀ", "-BFirstA"], ["N2097", "Md Bilal Khan", "12", "ŪLĀ", "FirstA"], ["N2115", "MD WAQID RAZA", "11", "ŪLĀ", "SecondAThird-"], ["N2098", "Faijan Ali", "10", "ŪLĀ", "FirstB"], ["N2103", "Mohammed Ashad Aqeel Ansari", "8", "ŪLĀ", "SecondA"], ["N2116", "SYED DANIYAL HASAN", "6", "ŪLĀ", "-B-B"], ["N2105", "Nurulain Raja", "6", "ŪLĀ", "ThirdA"], ["N2123", "MD ANAS Idrisi", "5", "ŪLĀ", "-A"], ["N2117", "MOHD TANVEER", "4", "ŪLĀ", "ThirdB"], ["N2114", "SHAHANSHAH ALAM", "4", "ŪLĀ", "ThirdB"], ["N2112", "SAKLAIN RAZA", "3", "ŪLĀ", "-B"], ["N2109", "MD HUSSAIN AKHTAR RAZA", "3", "ŪLĀ", "-B"], ["N2119", "MOHAMMED", "1", "ŪLĀ", "Third-"], ["N4100", "JUNAID AKHTAR", "16", "THĀNAWIYYAH", "FirstBSecondA"], ["N4086", "SHAFEEQURRAHMAN", "14", "THĀNAWIYYAH", "-B-BThirdB"], ["N4093", "Abdul Shadik", "14", "THĀNAWIYYAH", "-B-BSecondB"], ["N4085", "MD ASHHAR ALI", "12", "THĀNAWIYYAH", "FirstA"], ["N4087", "FAIZ MOHAMMED PATHAN", "10", "THĀNAWIYYAH", "FirstA"], ["N4101", "MOHD ATAULLAH", "8", "THĀNAWIYYAH", "SecondA"], ["N4083", "ARIF HOSSEN", "8", "THĀNAWIYYAH", "-A-B"], ["N4092", "MUSA ALI", "7", "THĀNAWIYYAH", "-A"], ["N4082", "Md Hasan", "7", "THĀNAWIYYAH", "-A"], ["N4095", "Jahid Akhatar", "6", "THĀNAWIYYAH", "-B-B"], ["N4089", "ADNAN SHA", "6", "THĀNAWIYYAH", "ThirdA"], ["N4099", "Mohammad Zaid Multani", "6", "THĀNAWIYYAH", "ThirdB"], ["N4079", "HASHMATH RAZA", "5", "THĀNAWIYYAH", "-A"], ["N4073", "AHSAN ANSARI", "4", "THĀNAWIYYAH", "-BThird-"], ["N4076", "SHAMSUDDIN Hashimi", "3", "THĀNAWIYYAH", "-B"], ["N4096", "Faizan", "3", "THĀNAWIYYAH", "-B"], ["N4084", "JAUHAR TANVIR", "3", "THĀNAWIYYAH", "-B"], ["N4094", "NASIR HUSSAIN", "3", "THĀNAWIYYAH", "-B"], ["N4091", "MOHAMMED ISMAIL", "3", "THĀNAWIYYAH", "-B"], ["N4080", "ANSARI MUHAMMED AHMED", "3", "THĀNAWIYYAH", "-B"], ["N4088", "MO ASGAR ALI", "3", "THĀNAWIYYAH", "-B"], ["N4097", "Sadan", "3", "THĀNAWIYYAH", "Second-"], ["N1116", "FAHEEM PATHAN", "26", "BIDĀYAH", "-B-A-B-BFirstA"], ["N1112", "ZILAN RAZA MULTANI", "22", "BIDĀYAH", "FirstBThirdBFirstA"], ["N1111", "MD SIPTAN RAJA", "18", "BIDĀYAH", "FirstBFirstB"], ["N1106", "AMINUL HAQ", "16", "BIDĀYAH", "ThirdB-BThirdB-A"], ["N1095", "ADNAN RAZA", "16", "BIDĀYAH", "ThirdASecondA"], ["N1108", "FIDAUL MUSTAFA", "14", "BIDĀYAH", "SecondAThirdA"], ["N1101", "MOHAMMAD ADIL", "10", "BIDĀYAH", "FirstA"], ["N1107", "ZAINI DAHLAN", "10", "BIDĀYAH", "SecondA"], ["N1119", "MOHAMMED WAQARUL QADRI", "9", "BIDĀYAH", "ThirdA-B"], ["N1097", "GHULAM RABBANI", "8", "BIDĀYAH", "-B-B"], ["N1096", "FARDEEN ANSARI", "8", "BIDĀYAH", "FirstB"], ["N1113", "MOHAMMAD AZAM QADRI", "8", "BIDĀYAH", "SecondA"], ["N1105", "SOHEB", "8", "BIDĀYAH", "SecondA"], ["N1118", "MO. AHAMD", "6", "BIDĀYAH", "ThirdA"], ["N1114", "ANAS MAHBOOB", "6", "BIDĀYAH", "ThirdA"], ["N1110", "AAZAR ALI", "5", "BIDĀYAH", "-B"], ["N1117", "MOHAMMED FARHAN", "4", "BIDĀYAH", "ThirdB"], ["N1103", "NUMAN RAZA", "3", "BIDĀYAH", "-B"], ["N1115", "ABU HAMZA", "3", "BIDĀYAH", "-B"], ["N1099", "MD AYAN", "3", "BIDĀYAH", "-B"], ["N1098", "MD AMANULLAH ANSARI", "3", "BIDĀYAH", "-B"]];
+
+        // Layout Constants
+        const ROWS = 11;
+        const COLS = 20;
+        const COLS_PER_BLOCK = 5;
+        const SEAT_SPACING_X = 1.05;
+        const SEAT_SPACING_Z = 1.45;
+        const AISLE_GAP = 1.6; // Extra gap after every 5 columns
+
+        // Base & Special Status Colors
+        const COLORS = {
+            empty: 0x334155,     // Slate (unassigned)
+            emptyHover: 0x475569,
+            selected: 0x06b6d4,  // Glowing Cyan
+            frame: 0x1e293b      // Dark Metal
+        };
+
+        // Dedicated high-contrast colors for the 5 sheet categories
+        const CATEGORY_PALETTE = [
+            { key: '\u02BF\u1FB9LIYAH', color: 0xf59e0b, hover: 0xfbbf24, emissive: 0x78350f, hex: '#f59e0b' }, // Amber / Gold
+            { key: '\u016AL\u0100', color: 0x10b981, hover: 0x34d399, emissive: 0x064e3b, hex: '#10b981' }, // Emerald
+            { key: 'TH\u0100NIYAH', color: 0x8b5cf6, hover: 0xa78bfa, emissive: 0x4c1d95, hex: '#8b5cf6' }, // Violet
+            { key: 'TH\u0100NAWIYYAH', color: 0xf43f5e, hover: 0xfb7185, emissive: 0x881337, hex: '#f43f5e' }, // Rose
+            { key: 'BID\u0100YAH', color: 0x3b82f6, hover: 0x60a5fa, emissive: 0x1e3a8a, hex: '#3b82f6' }  // Royal Blue
+        ];
+
+        // Extra fallback colors if any new category appears in the sheet later
+        const EXTRA_PALETTE = [
+            { color: 0xeab308, hover: 0xfacc15, emissive: 0x713f12, hex: '#eab308' },
+            { color: 0xec4899, hover: 0xf472b6, emissive: 0x831843, hex: '#ec4899' },
+            { color: 0x14b8a6, hover: 0x2dd4bf, emissive: 0x134e4a, hex: '#14b8a6' },
+            { color: 0xf97316, hover: 0xfb923c, emissive: 0x7c2d12, hex: '#f97316' }
+        ];
+
+        const categoryColorMap = new Map();
+        const categoryOrder = [];
+        let extraPaletteIdx = 0;
+
+        function normalizeCategory(name) {
+            return (name || '').trim().normalize('NFC');
+        }
+
+        // Register fixed categories up front
+        CATEGORY_PALETTE.forEach(entry => {
+            const norm = normalizeCategory(entry.key);
+            categoryColorMap.set(norm, entry);
+        });
+
+        function getCategoryStyle(rawCategory) {
+            const norm = normalizeCategory(rawCategory);
+            if (!norm) {
+                return { color: COLORS.empty, hover: COLORS.emptyHover, emissive: 0x000000, hex: '#475569', label: 'Empty' };
+            }
+            if (!categoryColorMap.has(norm)) {
+                const extra = EXTRA_PALETTE[extraPaletteIdx % EXTRA_PALETTE.length];
+                extraPaletteIdx++;
+                categoryColorMap.set(norm, { key: norm, ...extra });
+            }
+            return categoryColorMap.get(norm);
+        }
+
+        // Scene Globals
+        let scene, camera, renderer, controls;
+        let raycaster, mouse;
+        let seats = []; // Array of seat objects in row-major order (Row 1 Col 1..20, Row 2 Col 1..20, ...)
+        let rawStudents = []; // Untouched sheet order
+        let studentsData = []; // Currently displayed order
+        let seatingOrderMode = 'sheet'; // 'sheet' | 'bidaya-to-aliya' | 'aliya-to-bidaya' | 'custom'
+        let rowFillMode = 'snake'; // 'snake' (L→R, R→L, ...) | 'ltr' (always L→R)
+        let customCategoryOrder = [];
+        let separateGroupsAN = false;
+        let hoveredSeat = null;
+        let selectedSeat = null;
+        let activeCategoryFilter = null;
+        let activeAwardFilter = null; // null | 'First' | 'Second' | 'Third' | 'A' | 'B'
+        let activeScoreFilter = null; // null | '1-5' | '6-10' | '11-15' | '16-20' | '21-30' | '30+'
+        let selectionRing = null;
+        let pointerDownPos = { x: 0, y: 0 };
+
+        const AWARD_FILTERS = [
+            { key: 'First', label: '1st' },
+            { key: 'Second', label: '2nd' },
+            { key: 'Third', label: '3rd' },
+            { key: 'A', label: 'Grade A' },
+            { key: 'B', label: 'Grade B' }
+        ];
+
+        const SCORE_FILTERS = [
+            { key: '1-5', label: '1\u20135', test: p => p >= 1 && p <= 5 },
+            { key: '6-10', label: '6\u201310', test: p => p >= 6 && p <= 10 },
+            { key: '11-15', label: '11\u201315', test: p => p >= 11 && p <= 15 },
+            { key: '16-20', label: '16\u201320', test: p => p >= 16 && p <= 20 },
+            { key: '21-30', label: '21\u201330', test: p => p >= 21 && p <= 30 },
+            { key: '30+', label: '30+', test: p => p > 30 }
+        ];
+
+        const ASC_CATEGORY_ORDER = [
+            'BID\u0100YAH',
+            '\u016AL\u0100',
+            'TH\u0100NIYAH',
+            'TH\u0100NAWIYYAH',
+            '\u02BF\u1FB9LIYAH'
+        ].map(normalizeCategory);
+
+        const DESC_CATEGORY_ORDER = [...ASC_CATEGORY_ORDER].reverse();
+
+        // Camera Animation State
+        let cameraTransition = null;
+        const DEFAULT_CAM_POS = new THREE.Vector3(0, 18, 28);
+        const DEFAULT_TARGET = new THREE.Vector3(0, 1.5, 0);
+
+        // Compute X position for a column (1-indexed: 1..20)
+        function getColumnX(col) {
+            const blockIndex = Math.floor((col - 1) / COLS_PER_BLOCK);
+            const totalBlocks = COLS / COLS_PER_BLOCK;
+            const totalWidth = (COLS - 1) * SEAT_SPACING_X + (totalBlocks - 1) * AISLE_GAP;
+            const rawX = (col - 1) * SEAT_SPACING_X + blockIndex * AISLE_GAP;
+            return rawX - totalWidth / 2;
+        }
+
+        // Compute Z position for a row (1-indexed: 1 = closest to stage, 11 = farthest)
+        function getRowZ(row) {
+            const startZ = -5.5;
+            return startZ + (row - 1) * SEAT_SPACING_Z;
+        }
+
+        // Get Block Label (A, B, C, D)
+        function getBlockInfo(col) {
+            const b = Math.floor((col - 1) / COLS_PER_BLOCK);
+            const letters = ['A', 'B', 'C', 'D'];
+            const start = b * COLS_PER_BLOCK + 1;
+            const end = start + COLS_PER_BLOCK - 1;
+            return { letter: letters[b], range: `${start}\u2013${end}` };
+        }
+
+        // Create a flat canvas texture for floor labels (Row 1..11, Col 1..20)
+        function createLabelTexture(text, width = 256, height = 96, fontSize = 56, color = '#e2e8f0') {
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, width, height);
+            ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.35)';
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = color;
+            ctx.fillText(text, width / 2, height / 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.anisotropy = 4;
+            return texture;
+        }
+
+        // Create subtle polished concrete floor texture
+        function createFloorTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#181e29';
+            ctx.fillRect(0, 0, 512, 512);
+
+            for (let i = 0; i < 6000; i++) {
+                const x = Math.random() * 512;
+                const y = Math.random() * 512;
+                const v = 22 + Math.floor(Math.random() * 18);
+                ctx.fillStyle = `rgb(${v}, ${v + 5}, ${v + 12})`;
+                ctx.fillRect(x, y, 2, 2);
+            }
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, 0, 512, 512);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(14, 14);
+            return tex;
+        }
+
+        // Build a single detailed 3D chair mesh group
+        function createChairMesh(material, frameMat) {
+            const group = new THREE.Group();
+
+            // Seat cushion
+            const seatGeo = new THREE.BoxGeometry(0.62, 0.1, 0.56);
+            const seatMesh = new THREE.Mesh(seatGeo, material);
+            seatMesh.position.set(0, 0.48, 0);
+            seatMesh.castShadow = true;
+            seatMesh.receiveShadow = true;
+            group.add(seatMesh);
+
+            // Backrest (slightly tilted back for realism)
+            const backGeo = new THREE.BoxGeometry(0.62, 0.58, 0.1);
+            const backMesh = new THREE.Mesh(backGeo, material);
+            backMesh.position.set(0, 0.78, 0.25);
+            backMesh.rotation.x = -0.14;
+            backMesh.castShadow = true;
+            backMesh.receiveShadow = true;
+            group.add(backMesh);
+
+            // Armrests (Left & Right)
+            const armGeo = new THREE.BoxGeometry(0.06, 0.05, 0.42);
+            const leftArm = new THREE.Mesh(armGeo, frameMat);
+            leftArm.position.set(-0.33, 0.68, 0.03);
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(armGeo, frameMat);
+            rightArm.position.set(0.33, 0.68, 0.03);
+            group.add(rightArm);
+
+            // Support legs / frame
+            const legGeo = new THREE.BoxGeometry(0.05, 0.48, 0.05);
+            const legPositions = [
+                [-0.27, 0.24, -0.22],
+                [0.27, 0.24, -0.22],
+                [-0.27, 0.24, 0.22],
+                [0.27, 0.24, 0.22]
+            ];
+            legPositions.forEach(([x, y, z]) => {
+                const leg = new THREE.Mesh(legGeo, frameMat);
+                leg.position.set(x, y, z);
+                leg.castShadow = true;
+                group.add(leg);
+            });
+
+            // Armrest vertical supports
+            const postGeo = new THREE.BoxGeometry(0.04, 0.22, 0.04);
+            [-0.33, 0.33].forEach(x => {
+                const postF = new THREE.Mesh(postGeo, frameMat);
+                postF.position.set(x, 0.57, -0.12);
+                group.add(postF);
+                const postB = new THREE.Mesh(postGeo, frameMat);
+                postB.position.set(x, 0.57, 0.18);
+                group.add(postB);
+            });
+
+            return { group, clickableMeshes: [seatMesh, backMesh] };
+        }
+
+        // Build Arena Environment (Floor, Stage, Jumbotron, Tiered Walls)
+        function buildArenaEnvironment() {
+            const floorGeo = new THREE.PlaneGeometry(140, 140);
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: createFloorTexture(),
+                roughness: 0.62,
+                metalness: 0.18
+            });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            // Stage at the front (facing Row 1 at Z < -5.5)
+            const stageGroup = new THREE.Group();
+            stageGroup.position.set(0, 0, -15.5);
+
+            const stageDeck = new THREE.Mesh(
+                new THREE.BoxGeometry(24, 1.4, 9),
+                new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.3 })
+            );
+            stageDeck.position.y = 0.7;
+            stageDeck.receiveShadow = true;
+            stageDeck.castShadow = true;
+            stageGroup.add(stageDeck);
+
+            const stageStrip = new THREE.Mesh(
+                new THREE.BoxGeometry(24.05, 0.08, 0.1),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            stageStrip.position.set(0, 1.38, 4.52);
+            stageGroup.add(stageStrip);
+
+            const backdrop = new THREE.Mesh(
+                new THREE.BoxGeometry(19, 8.5, 0.4),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0c192c, roughness: 0.4 })
+            );
+            backdrop.position.set(0, 5.6, -3.5);
+            stageGroup.add(backdrop);
+
+            const trussMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.25 });
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 0.5), trussMat);
+            topBar.position.set(0, 10.5, 2.5);
+            stageGroup.add(topBar);
+
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10.5, 0.6), trussMat);
+            leftPillar.position.set(-10.8, 5.25, 2.5);
+            stageGroup.add(leftPillar);
+
+            const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10.5, 0.6), trussMat);
+            rightPillar.position.set(10.8, 5.25, 2.5);
+            stageGroup.add(rightPillar);
+
+            const speakerMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.7 });
+            [-12.5, 12.5].forEach(x => {
+                const speaker = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.2, 1.5), speakerMat);
+                speaker.position.set(x, 7.6, 2.8);
+                stageGroup.add(speaker);
+            });
+
+            for (let i = -8; i <= 8; i += 3.2) {
+                const fixture = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.18, 0.24, 0.45, 8),
+                    new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+                );
+                fixture.position.set(i, 10.15, 2.6);
+                fixture.rotation.x = 0.5;
+                stageGroup.add(fixture);
+            }
+            scene.add(stageGroup);
+
+            // Suspended Circular Scoreboard / Jumbotron
+            const jumboGroup = new THREE.Group();
+            jumboGroup.position.set(0, 16.5, 1.5);
+
+            const ringGeo = new THREE.CylinderGeometry(5.6, 4.8, 2.4, 36, 1, true);
+            const ringMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                emissive: 0x0f172a,
+                side: THREE.DoubleSide,
+                metalness: 0.6,
+                roughness: 0.3
+            });
+            jumboGroup.add(new THREE.Mesh(ringGeo, ringMat));
+
+            const accentGeo = new THREE.TorusGeometry(5.2, 0.09, 12, 48);
+            const accentMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+            const topAccent = new THREE.Mesh(accentGeo, accentMat);
+            topAccent.rotation.x = Math.PI / 2;
+            topAccent.position.y = 1.1;
+            jumboGroup.add(topAccent);
+
+            const bottomAccent = new THREE.Mesh(accentGeo, accentMat);
+            bottomAccent.rotation.x = Math.PI / 2;
+            bottomAccent.scale.set(0.92, 0.92, 1);
+            bottomAccent.position.y = -1.1;
+            jumboGroup.add(bottomAccent);
+
+            scene.add(jumboGroup);
+
+            // Surrounding Background Tiered Seating Bowls
+            const bowlMat = new THREE.MeshStandardMaterial({ color: 0x172033, roughness: 0.85 });
+            const wallAccentMat = new THREE.MeshBasicMaterial({ color: 0x1e3a5f });
+
+            const bowlConfigs = [
+                { pos: [-26, 0, 2], rotY: 0, size: [10, 42] },
+                { pos: [26, 0, 2], rotY: 0, size: [10, 42] },
+                { pos: [0, 0, 26], rotY: Math.PI / 2, size: [10, 48] }
+            ];
+
+            bowlConfigs.forEach(cfg => {
+                const bowlGroup = new THREE.Group();
+                bowlGroup.position.set(...cfg.pos);
+                bowlGroup.rotation.y = cfg.rotY;
+
+                for (let t = 0; t < 4; t++) {
+                    const step = new THREE.Mesh(
+                        new THREE.BoxGeometry(2.6, 2.2 * (t + 1), cfg.size[1]),
+                        bowlMat
+                    );
+                    const dir = cfg.pos[0] < 0 ? -1 : 1;
+                    step.position.set(dir * t * 2.4, (2.2 * (t + 1)) / 2, 0);
+                    bowlGroup.add(step);
+                }
+
+                const strip = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.15, 0.35, cfg.size[1]),
+                    wallAccentMat
+                );
+                strip.position.set(cfg.pos[0] < 0 ? 1.4 : -1.4, 3.8, 0);
+                bowlGroup.add(strip);
+
+                scene.add(bowlGroup);
+            });
+        }
+
+        // Build Floor Aisles Glowing Strips & Row/Column Labels
+        function buildAislesAndLabels() {
+            const firstZ = getRowZ(1) - 1.1;
+            const lastZ = getRowZ(ROWS) + 1.1;
+            const stripLen = lastZ - firstZ;
+            const centerZ = (firstZ + lastZ) / 2;
+
+            const stripMat = new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.72 });
+            [5, 10, 15].forEach(colAfter => {
+                const x1 = getColumnX(colAfter);
+                const x2 = getColumnX(colAfter + 1);
+                const midX = (x1 + x2) / 2;
+
+                const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.12, stripLen), stripMat);
+                strip.rotation.x = -Math.PI / 2;
+                strip.position.set(midX, 0.015, centerZ);
+                scene.add(strip);
+            });
+
+            const outerLeftX = getColumnX(1) - 1.1;
+            const outerRightX = getColumnX(COLS) + 1.1;
+            [outerLeftX, outerRightX].forEach(x => {
+                const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.08, stripLen), stripMat);
+                strip.rotation.x = -Math.PI / 2;
+                strip.position.set(x, 0.015, centerZ);
+                scene.add(strip);
+            });
+
+            for (let r = 1; r <= ROWS; r++) {
+                const tex = createLabelTexture(`ROW ${r}`, 256, 80, 48, '#f8fafc');
+                const labelMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(2.1, 0.65),
+                    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+                );
+                labelMesh.rotation.x = -Math.PI / 2;
+                labelMesh.position.set(outerLeftX - 1.45, 0.02, getRowZ(r));
+                scene.add(labelMesh);
+            }
+
+            const labelZ = getRowZ(ROWS) + 1.15;
+            for (let c = 1; c <= COLS; c++) {
+                const tex = createLabelTexture(`${c}`, 128, 96, 62, '#cbd5e1');
+                const labelMesh = new THREE.Mesh(
+                    new THREE.PlaneGeometry(0.85, 0.65),
+                    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+                );
+                labelMesh.rotation.x = -Math.PI / 2;
+                labelMesh.position.set(getColumnX(c), 0.02, labelZ);
+                scene.add(labelMesh);
+            }
+        }
+
+        // Build all 220 Chairs (20 Columns x 11 Rows, Flat Floor)
+        function buildSeats() {
+            const frameMat = new THREE.MeshStandardMaterial({
+                color: COLORS.frame,
+                roughness: 0.4,
+                metalness: 0.7
+            });
+
+            let index = 0;
+            for (let r = 1; r <= ROWS; r++) {
+                for (let c = 1; c <= COLS; c++) {
+                    const block = getBlockInfo(c);
+                    const seatMat = new THREE.MeshStandardMaterial({
+                        color: COLORS.empty,
+                        roughness: 0.42,
+                        metalness: 0.16,
+                        transparent: true,
+                        opacity: 1.0
+                    });
+
+                    const { group, clickableMeshes } = createChairMesh(seatMat, frameMat);
+                    group.position.set(getColumnX(c), 0, getRowZ(r));
+                    scene.add(group);
+
+                    const seatData = {
+                        index: index++,
+                        row: r,
+                        col: c,
+                        block,
+                        student: null,
+                        group,
+                        material: seatMat
+                    };
+
+                    clickableMeshes.forEach(mesh => {
+                        mesh.userData.seat = seatData;
+                    });
+
+                    seats.push(seatData);
+                }
+            }
+
+            // Glowing Cyan Floor Selection Ring
+            const ringGeo = new THREE.RingGeometry(0.55, 0.72, 32);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: 0x22d3ee,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.92
+            });
+            selectionRing = new THREE.Mesh(ringGeo, ringMat);
+            selectionRing.rotation.x = -Math.PI / 2;
+            selectionRing.visible = false;
+            scene.add(selectionRing);
+        }
+
+        // Ensure customCategoryOrder contains all active categories
+        function syncCustomCategoryOrder(availableCats) {
+            const availSet = new Set(availableCats);
+            const next = customCategoryOrder.filter(c => availSet.has(c));
+            // Seed with Bidāyah → ʿĀliyah order when empty
+            ASC_CATEGORY_ORDER.forEach(c => {
+                if (availSet.has(c) && !next.includes(c)) next.push(c);
+            });
+            availableCats.forEach(c => {
+                if (!next.includes(c)) next.push(c);
+            });
+            customCategoryOrder = next;
+        }
+
+        // Return category rank array for the currently selected seating mode
+        function getActiveOrderArray() {
+            if (seatingOrderMode === 'bidaya-to-aliya') return ASC_CATEGORY_ORDER;
+            if (seatingOrderMode === 'aliya-to-bidaya') return DESC_CATEGORY_ORDER;
+            if (seatingOrderMode === 'custom') return customCategoryOrder;
+            return null;
+        }
+
+        // Helper: extract chest prefix group ('A', 'N', or '')
+        function getChestGroup(student) {
+            if (!student || !student.chest) return '';
+            const ch = student.chest.trim().toUpperCase().charAt(0);
+            return (ch === 'A' || ch === 'N') ? ch : '';
+        }
+
+        function getChestGroupRank(student) {
+            const g = getChestGroup(student);
+            if (g === 'A') return 0;
+            if (g === 'N') return 1;
+            return 2;
+        }
+
+        // Build ordered student list from untouched raw sheet rows
+        function getOrderedStudents(sourceList) {
+            if (seatingOrderMode === 'sheet') {
+                return [...sourceList];
+            }
+            const orderArr = getActiveOrderArray() || [];
+            const rankMap = new Map(orderArr.map((cat, idx) => [normalizeCategory(cat), idx]));
+
+            return [...sourceList].sort((a, b) => {
+                const ga = getChestGroupRank(a);
+                const gb = getChestGroupRank(b);
+                if (separateGroupsAN && ga !== gb) {
+                    // All A categories first, then all N categories
+                    return ga - gb;
+                }
+                const ra = rankMap.has(normalizeCategory(a.category)) ? rankMap.get(normalizeCategory(a.category)) : 999;
+                const rb = rankMap.has(normalizeCategory(b.category)) ? rankMap.get(normalizeCategory(b.category)) : 999;
+                if (ra !== rb) return ra - rb;
+                // Within each category, always seat A before N
+                if (ga !== gb) return ga - gb;
+                return a.sheetOrder - b.sheetOrder;
+            });
+        }
+
+        // Render Seating Order pills, summary line, and custom reorder list
+        function renderOrderControls() {
+            document.querySelectorAll('[data-order-mode]').forEach(btn => {
+                const isActive = btn.dataset.orderMode === seatingOrderMode;
+                btn.classList.toggle('order-pill-active', isActive);
+            });
+
+            document.querySelectorAll('[data-fill-mode]').forEach(btn => {
+                const isActive = btn.dataset.fillMode === rowFillMode;
+                btn.classList.toggle('order-pill-active', isActive);
+            });
+
+            const summaryEl = document.getElementById('order-summary');
+            const chkAN = document.getElementById('chk-separate-an');
+            if (chkAN) chkAN.checked = separateGroupsAN;
+
+            const fillText = rowFillMode === 'snake' ? 'Snake' : 'L\u2192R';
+            if (seatingOrderMode === 'sheet') {
+                summaryEl.textContent = `Exact sheet order (A then N) \u2022 ${fillText}`;
+            } else {
+                const activeOrder = (getActiveOrderArray() || []).filter(c => categoryOrder.includes(c));
+                const suffix = separateGroupsAN ? 'all A, then N' : 'A then N each';
+                summaryEl.textContent = `${activeOrder.join(' \u2192 ')} \u2022 ${suffix} \u2022 ${fillText}`;
+            }
+
+            const listEl = document.getElementById('custom-order-list');
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            const displayOrder = seatingOrderMode === 'aliya-to-bidaya'
+                ? [...DESC_CATEGORY_ORDER.filter(c => categoryOrder.includes(c)), ...customCategoryOrder.filter(c => !DESC_CATEGORY_ORDER.includes(c))]
+                : seatingOrderMode === 'bidaya-to-aliya'
+                    ? [...ASC_CATEGORY_ORDER.filter(c => categoryOrder.includes(c)), ...customCategoryOrder.filter(c => !ASC_CATEGORY_ORDER.includes(c))]
+                    : customCategoryOrder;
+
+            displayOrder.forEach((catNorm, idx) => {
+                const style = getCategoryStyle(catNorm);
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-2 rounded-lg bg-slate-900/65 border border-slate-700/50 px-2 py-1';
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2 min-w-0';
+
+                const num = document.createElement('span');
+                num.className = 'text-[10px] font-bold text-slate-500 w-3 tabular-nums';
+                num.textContent = idx + 1;
+
+                const dot = document.createElement('span');
+                dot.className = 'h-2.5 w-2.5 rounded-sm shrink-0';
+                dot.style.backgroundColor = style.hex;
+
+                const label = document.createElement('span');
+                label.className = 'text-[11px] font-medium text-slate-200 truncate';
+                label.textContent = catNorm;
+
+                left.appendChild(num);
+                left.appendChild(dot);
+                left.appendChild(label);
+
+                const btns = document.createElement('div');
+                btns.className = 'flex items-center gap-0.5 shrink-0';
+
+                const upBtn = document.createElement('button');
+                upBtn.type = 'button';
+                upBtn.className = 'rounded px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700 disabled:opacity-25 disabled:hover:bg-transparent';
+                upBtn.textContent = '\u2191';
+                upBtn.disabled = idx === 0;
+                upBtn.title = 'Move up';
+                upBtn.addEventListener('click', () => {
+                    if (seatingOrderMode !== 'custom') {
+                        customCategoryOrder = [...displayOrder];
+                        seatingOrderMode = 'custom';
+                    }
+                    moveCustomCategory(idx, -1);
+                });
+
+                const downBtn = document.createElement('button');
+                downBtn.type = 'button';
+                downBtn.className = 'rounded px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700 disabled:opacity-25 disabled:hover:bg-transparent';
+                downBtn.textContent = '\u2193';
+                downBtn.disabled = idx === displayOrder.length - 1;
+                downBtn.title = 'Move down';
+                downBtn.addEventListener('click', () => {
+                    if (seatingOrderMode !== 'custom') {
+                        customCategoryOrder = [...displayOrder];
+                        seatingOrderMode = 'custom';
+                    }
+                    moveCustomCategory(idx, 1);
+                });
+
+                btns.appendChild(upBtn);
+                btns.appendChild(downBtn);
+                row.appendChild(left);
+                row.appendChild(btns);
+                listEl.appendChild(row);
+            });
+        }
+
+        function moveCustomCategory(index, delta) {
+            const targetIdx = index + delta;
+            if (targetIdx < 0 || targetIdx >= customCategoryOrder.length) return;
+            const temp = customCategoryOrder[index];
+            customCategoryOrder[index] = customCategoryOrder[targetIdx];
+            customCategoryOrder[targetIdx] = temp;
+            seatingOrderMode = 'custom';
+            reapplySeatingOrder();
+        }
+
+        // Build chair fill sequence according to rowFillMode ('snake' vs 'ltr')
+        function getSeatFillSequence() {
+            const seq = [];
+            for (let r = 1; r <= ROWS; r++) {
+                const reverse = rowFillMode === 'snake' && (r % 2 === 0);
+                if (reverse) {
+                    for (let c = COLS; c >= 1; c--) {
+                        seq.push(seats[(r - 1) * COLS + (c - 1)]);
+                    }
+                } else {
+                    for (let c = 1; c <= COLS; c++) {
+                        seq.push(seats[(r - 1) * COLS + (c - 1)]);
+                    }
+                }
+            }
+            return seq;
+        }
+
+        // Re-seat students according to current seatingOrderMode and rowFillMode while keeping selected student highlighted
+        function reapplySeatingOrder() {
+            const prevChest = selectedSeat && selectedSeat.student ? selectedSeat.student.chest : null;
+            const ordered = getOrderedStudents(rawStudents);
+            const fillSequence = getSeatFillSequence();
+            studentsData = ordered;
+
+            let newSelectedSeat = null;
+            fillSequence.forEach((seat, idx) => {
+                seat.fillIndex = idx;
+                seat.student = idx < ordered.length ? ordered[idx] : null;
+                if (prevChest && seat.student && seat.student.chest === prevChest) {
+                    newSelectedSeat = seat;
+                }
+            });
+
+            if (prevChest && newSelectedSeat) {
+                selectedSeat = newSelectedSeat;
+                selectionRing.position.set(selectedSeat.group.position.x, 0.04, selectedSeat.group.position.z);
+                selectionRing.visible = true;
+            } else if (prevChest && !newSelectedSeat) {
+                selectedSeat = null;
+                selectionRing.visible = false;
+            }
+
+            refreshAllSeatVisuals();
+            renderLegend();
+            renderOrderControls();
+            renderAwardScoreFilters();
+
+            if (selectedSeat) {
+                openInspector(selectedSeat);
+            }
+        }
+
+        // Assign an array of student objects from the sheet (preserving original sheetOrder)
+        function applyStudents(students) {
+            rawStudents = students.map((s, idx) => ({ ...s, sheetOrder: idx + 1 }));
+            categoryOrder.length = 0;
+            const seenCats = new Set();
+
+            // Register categories in palette order first for consistent legend ordering
+            CATEGORY_PALETTE.forEach(entry => {
+                const norm = normalizeCategory(entry.key);
+                if (rawStudents.some(s => normalizeCategory(s.category) === norm)) {
+                    categoryOrder.push(norm);
+                    seenCats.add(norm);
+                }
+            });
+
+            // Add any extra categories found in the sheet
+            rawStudents.forEach(s => {
+                const norm = normalizeCategory(s.category);
+                if (norm && !seenCats.has(norm)) {
+                    seenCats.add(norm);
+                    getCategoryStyle(norm);
+                    categoryOrder.push(norm);
+                }
+            });
+
+            syncCustomCategoryOrder(categoryOrder);
+
+            // Update header subtitle
+            const occupied = Math.min(rawStudents.length, seats.length);
+            const subtitleEl = document.getElementById('header-subtitle');
+            subtitleEl.textContent = `20 Columns \u2022 11 Rows \u2022 ${occupied} Students / ${seats.length} Seats`;
+
+            // Clear active filter if that category no longer exists
+            if (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__' && !seenCats.has(activeCategoryFilter)) {
+                activeCategoryFilter = null;
+            }
+
+            reapplySeatingOrder();
+        }
+
+        // Parse student position/grade flags & numeric score safely
+        function getStudentAwardFlags(student) {
+            const flags = { First: false, Second: false, Third: false, A: false, B: false };
+            const str = (student && student.positionsAndGrades ? student.positionsAndGrades : '').trim();
+            if (!str) return flags;
+            const regex = /(First|Second|Third|-)([AB-])/g;
+            let m;
+            while ((m = regex.exec(str)) !== null) {
+                if (m[1] === 'First') flags.First = true;
+                else if (m[1] === 'Second') flags.Second = true;
+                else if (m[1] === 'Third') flags.Third = true;
+                if (m[2] === 'A') flags.A = true;
+                else if (m[2] === 'B') flags.B = true;
+            }
+            return flags;
+        }
+
+        function getStudentScoreValue(student) {
+            if (!student || student.point === '' || student.point == null) return NaN;
+            const v = Number(String(student.point).trim());
+            return Number.isFinite(v) ? v : NaN;
+        }
+
+        function hasAnyHighlightFilter() {
+            return Boolean(activeCategoryFilter || activeAwardFilter || activeScoreFilter);
+        }
+
+        // Unified predicate used by BOTH 3D chair highlighting and the matching names list
+        function doesSeatMatchFilters(seat) {
+            if (!seat.student) {
+                if (activeAwardFilter || activeScoreFilter) return false;
+                return !activeCategoryFilter || activeCategoryFilter === '__EMPTY__';
+            }
+            if (activeCategoryFilter) {
+                if (activeCategoryFilter === '__EMPTY__') return false;
+                if (normalizeCategory(seat.student.category) !== activeCategoryFilter) return false;
+            }
+            if (activeAwardFilter) {
+                const flags = getStudentAwardFlags(seat.student);
+                if (!flags[activeAwardFilter]) return false;
+            }
+            if (activeScoreFilter) {
+                const rule = SCORE_FILTERS.find(f => f.key === activeScoreFilter);
+                const pts = getStudentScoreValue(seat.student);
+                if (!rule || Number.isNaN(pts) || !rule.test(pts)) return false;
+            }
+            return true;
+        }
+
+        // Render Award & Score filter pills, live counts, and matching student names list
+        function renderAwardScoreFilters() {
+            const awardEl = document.getElementById('award-filter-pills');
+            const scoreEl = document.getElementById('score-filter-pills');
+            const clearBtn = document.getElementById('btn-clear-award-score');
+            const countBadge = document.getElementById('filter-match-count');
+            const wrapEl = document.getElementById('filter-results-wrap');
+            const listEl = document.getElementById('filter-results-list');
+            if (!awardEl || !scoreEl) return;
+
+            // Count per award & per score bucket across all seated students
+            const awardCounts = { First: 0, Second: 0, Third: 0, A: 0, B: 0 };
+            const scoreCounts = {};
+            SCORE_FILTERS.forEach(f => { scoreCounts[f.key] = 0; });
+
+            seats.forEach(seat => {
+                if (!seat.student) return;
+                const flags = getStudentAwardFlags(seat.student);
+                AWARD_FILTERS.forEach(f => { if (flags[f.key]) awardCounts[f.key]++; });
+                const pts = getStudentScoreValue(seat.student);
+                if (!Number.isNaN(pts)) {
+                    SCORE_FILTERS.forEach(f => { if (f.test(pts)) scoreCounts[f.key]++; });
+                }
+            });
+
+            awardEl.innerHTML = '';
+            AWARD_FILTERS.forEach(f => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isActive = activeAwardFilter === f.key;
+                btn.className = 'order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-2 py-1 text-[10px] font-semibold text-slate-300 flex items-center gap-1';
+                if (isActive) btn.classList.add('order-pill-active');
+                const lbl = document.createElement('span');
+                lbl.textContent = f.label;
+                const cnt = document.createElement('span');
+                cnt.className = 'text-[9px] text-slate-400 tabular-nums';
+                cnt.textContent = awardCounts[f.key];
+                btn.appendChild(lbl);
+                btn.appendChild(cnt);
+                btn.addEventListener('click', () => {
+                    activeAwardFilter = isActive ? null : f.key;
+                    refreshAllSeatVisuals();
+                    renderAwardScoreFilters();
+                });
+                awardEl.appendChild(btn);
+            });
+
+            scoreEl.innerHTML = '';
+            SCORE_FILTERS.forEach(f => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const isActive = activeScoreFilter === f.key;
+                btn.className = 'order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1 text-[10px] font-semibold text-slate-300 flex items-center justify-center gap-1';
+                if (isActive) btn.classList.add('order-pill-active');
+                const lbl = document.createElement('span');
+                lbl.textContent = f.label;
+                const cnt = document.createElement('span');
+                cnt.className = 'text-[9px] text-slate-400 tabular-nums';
+                cnt.textContent = scoreCounts[f.key];
+                btn.appendChild(lbl);
+                btn.appendChild(cnt);
+                btn.addEventListener('click', () => {
+                    activeScoreFilter = isActive ? null : f.key;
+                    refreshAllSeatVisuals();
+                    renderAwardScoreFilters();
+                });
+                scoreEl.appendChild(btn);
+            });
+
+            const showClear = Boolean(activeAwardFilter || activeScoreFilter);
+            clearBtn.classList.toggle('hidden', !showClear);
+
+            // Show matching names list whenever any student filter is active
+            const showNamesList = Boolean(activeAwardFilter || activeScoreFilter || (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__'));
+            if (!showNamesList) {
+                countBadge.classList.add('hidden');
+                wrapEl.classList.add('hidden');
+                listEl.innerHTML = '';
+                return;
+            }
+
+            const matching = seats
+                .filter(s => s.student && doesSeatMatchFilters(s))
+                .sort((a, b) => {
+                    const pa = getStudentScoreValue(a.student);
+                    const pb = getStudentScoreValue(b.student);
+                    const na = Number.isNaN(pa) ? -1 : pa;
+                    const nb = Number.isNaN(pb) ? -1 : pb;
+                    if (nb !== na) return nb - na;
+                    const ia = typeof a.fillIndex === 'number' ? a.fillIndex : a.index;
+                    const ib = typeof b.fillIndex === 'number' ? b.fillIndex : b.index;
+                    return ia - ib;
+                });
+
+            countBadge.textContent = `${matching.length} shown`;
+            countBadge.classList.remove('hidden');
+            wrapEl.classList.remove('hidden');
+            listEl.innerHTML = '';
+
+            if (matching.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'px-2 py-2.5 text-[11px] text-slate-400 text-center';
+                empty.textContent = 'No students match all active filters';
+                listEl.appendChild(empty);
+                return;
+            }
+
+            matching.forEach(seat => {
+                const st = seat.student;
+                const style = getCategoryStyle(st.category);
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full flex items-center gap-2 rounded-lg bg-slate-900/55 border border-slate-800/80 hover:bg-slate-700/60 px-2 py-1.5 text-left transition';
+
+                const dot = document.createElement('span');
+                dot.className = 'h-2.5 w-2.5 rounded-full shrink-0';
+                dot.style.backgroundColor = style.hex;
+
+                const info = document.createElement('div');
+                info.className = 'min-w-0 flex-1';
+
+                const top = document.createElement('div');
+                top.className = 'flex items-center justify-between gap-1';
+
+                const chest = document.createElement('span');
+                chest.className = 'text-[10px] font-bold text-slate-200';
+                chest.textContent = st.chest;
+
+                const rightMeta = document.createElement('div');
+                rightMeta.className = 'flex items-center gap-1.5 text-[9px] tabular-nums whitespace-nowrap';
+
+                const pts = document.createElement('span');
+                pts.className = 'font-bold text-amber-300';
+                pts.textContent = st.point !== '' ? `${st.point}pt` : '';
+
+                const loc = document.createElement('span');
+                loc.className = 'text-slate-400';
+                loc.textContent = `R${seat.row}\u00B7S${seat.col}`;
+
+                rightMeta.appendChild(pts);
+                rightMeta.appendChild(loc);
+                top.appendChild(chest);
+                top.appendChild(rightMeta);
+
+                const name = document.createElement('div');
+                name.className = 'text-[11px] font-medium text-white truncate leading-tight';
+                name.textContent = st.name;
+
+                info.appendChild(top);
+                info.appendChild(name);
+
+                btn.appendChild(dot);
+                btn.appendChild(info);
+
+                btn.addEventListener('click', () => {
+                    selectSeat(seat, true);
+                });
+
+                listEl.appendChild(btn);
+            });
+        }
+
+        // Refresh Seat Material Color, Emissive & Filter Dimming
+        function refreshSeatVisual(seat) {
+            const isSelected = selectedSeat === seat;
+            const isHovered = hoveredSeat === seat;
+            const anyFilter = hasAnyHighlightFilter();
+            const matchesFilter = doesSeatMatchFilters(seat);
+
+            if (!seat.student) {
+                if (isSelected) {
+                    seat.material.color.setHex(COLORS.selected);
+                    seat.material.emissive.setHex(0x0891b2);
+                    seat.material.emissiveIntensity = 0.55;
+                    seat.material.opacity = 1.0;
+                } else {
+                    seat.material.color.setHex(isHovered ? COLORS.emptyHover : COLORS.empty);
+                    seat.material.emissive.setHex(isHovered ? 0x1e293b : 0x000000);
+                    seat.material.emissiveIntensity = isHovered ? 0.3 : 0;
+                    seat.material.opacity = matchesFilter ? 0.92 : 0.12;
+                }
+                return;
+            }
+
+            const catNorm = normalizeCategory(seat.student.category);
+            const style = getCategoryStyle(catNorm);
+
+            if (isSelected) {
+                seat.material.color.setHex(COLORS.selected);
+                seat.material.emissive.setHex(0x0891b2);
+                seat.material.emissiveIntensity = 0.65;
+                seat.material.opacity = 1.0;
+            } else if (isHovered) {
+                seat.material.color.setHex(style.hover);
+                seat.material.emissive.setHex(style.emissive);
+                seat.material.emissiveIntensity = 0.55;
+                seat.material.opacity = matchesFilter ? 1.0 : 0.45;
+            } else {
+                seat.material.color.setHex(style.color);
+                // Slightly deepen N-group chairs so A vs N boundary is visible inside each category
+                if (getChestGroup(seat.student) === 'N') {
+                    seat.material.color.offsetHSL(0, -0.04, -0.14);
+                }
+                seat.material.emissive.setHex(matchesFilter && anyFilter ? style.emissive : 0x000000);
+                seat.material.emissiveIntensity = matchesFilter && anyFilter ? 0.4 : 0;
+                seat.material.opacity = matchesFilter ? 1.0 : 0.12;
+            }
+        }
+
+        function refreshAllSeatVisuals() {
+            seats.forEach(refreshSeatVisual);
+        }
+
+        // Toggle Category Filter
+        function toggleCategoryFilter(catKey) {
+            activeCategoryFilter = (activeCategoryFilter === catKey) ? null : catKey;
+            refreshAllSeatVisuals();
+            renderLegend();
+            renderAwardScoreFilters();
+        }
+
+        // Render Dynamic Category Legend with Counts
+        function renderLegend() {
+            const listEl = document.getElementById('legend-list');
+            const clearBtn = document.getElementById('btn-clear-filter');
+            listEl.innerHTML = '';
+
+            if (activeCategoryFilter) {
+                clearBtn.classList.remove('hidden');
+            } else {
+                clearBtn.classList.add('hidden');
+            }
+
+            const counts = new Map();
+            const groupCounts = new Map();
+            let emptyCount = 0;
+            seats.forEach(seat => {
+                if (!seat.student) {
+                    emptyCount++;
+                    return;
+                }
+                const norm = normalizeCategory(seat.student.category);
+                counts.set(norm, (counts.get(norm) || 0) + 1);
+                if (!groupCounts.has(norm)) groupCounts.set(norm, { A: 0, N: 0 });
+                const g = getChestGroup(seat.student);
+                if (g === 'A' || g === 'N') groupCounts.get(norm)[g]++;
+            });
+
+            categoryOrder.forEach(catNorm => {
+                const style = getCategoryStyle(catNorm);
+                const count = counts.get(catNorm) || 0;
+                const gc = groupCounts.get(catNorm) || { A: 0, N: 0 };
+                const row = document.createElement('button');
+                row.type = 'button';
+                row.className = 'legend-item w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left';
+                if (activeCategoryFilter === catNorm) row.classList.add('active-filter');
+                else if (activeCategoryFilter && activeCategoryFilter !== catNorm) row.classList.add('dimmed-filter');
+
+                const left = document.createElement('div');
+                left.className = 'flex items-center gap-2.5 min-w-0';
+
+                const swatch = document.createElement('span');
+                swatch.className = 'h-3 w-3 rounded shrink-0 border border-white/25';
+                swatch.style.backgroundColor = style.hex;
+                swatch.style.boxShadow = `0 0 8px ${style.hex}66`;
+
+                const textWrap = document.createElement('div');
+                textWrap.className = 'min-w-0';
+
+                const label = document.createElement('div');
+                label.className = 'text-slate-100 font-medium truncate leading-tight';
+                label.textContent = catNorm;
+
+                const sub = document.createElement('div');
+                sub.className = 'text-[9px] text-slate-400 tabular-nums leading-tight mt-0.5';
+                sub.textContent = gc.N > 0 ? `A:${gc.A} \u00B7 N:${gc.N}` : `A:${gc.A}`;
+
+                textWrap.appendChild(label);
+                textWrap.appendChild(sub);
+
+                left.appendChild(swatch);
+                left.appendChild(textWrap);
+
+                const num = document.createElement('span');
+                num.className = 'font-bold tabular-nums ml-2';
+                num.style.color = style.hex;
+                num.textContent = count;
+
+                row.appendChild(left);
+                row.appendChild(num);
+                row.addEventListener('click', () => toggleCategoryFilter(catNorm));
+                listEl.appendChild(row);
+            });
+
+            // Empty / Unassigned seats entry
+            const emptyRow = document.createElement('button');
+            emptyRow.type = 'button';
+            emptyRow.className = 'legend-item w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left border-t border-slate-700/50 mt-1 pt-2';
+            if (activeCategoryFilter === '__EMPTY__') emptyRow.classList.add('active-filter');
+            else if (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__') emptyRow.classList.add('dimmed-filter');
+
+            const emptyLeft = document.createElement('div');
+            emptyLeft.className = 'flex items-center gap-2.5';
+
+            const emptySwatch = document.createElement('span');
+            emptySwatch.className = 'h-3 w-3 rounded shrink-0 bg-slate-600 border border-slate-500/60';
+
+            const emptyLabel = document.createElement('span');
+            emptyLabel.className = 'text-slate-400 font-medium';
+            emptyLabel.textContent = 'Empty Seats';
+
+            emptyLeft.appendChild(emptySwatch);
+            emptyLeft.appendChild(emptyLabel);
+
+            const emptyNum = document.createElement('span');
+            emptyNum.className = 'font-bold text-slate-400 tabular-nums';
+            emptyNum.textContent = emptyCount;
+
+            emptyRow.appendChild(emptyLeft);
+            emptyRow.appendChild(emptyNum);
+            emptyRow.addEventListener('click', () => toggleCategoryFilter('__EMPTY__'));
+            listEl.appendChild(emptyRow);
+        }
+
+        // Parse concatenated POSITIONS_AND_GRADES string (e.g. "-BFirstAFirstB") into clean badge objects
+        function parsePositionsAndGrades(raw) {
+            const str = (raw || '').trim();
+            if (!str) return [];
+
+            const tokens = [];
+            const regex = /(First|Second|Third|-)([AB-])/g;
+            let matchedLength = 0;
+            let m;
+            while ((m = regex.exec(str)) !== null) {
+                matchedLength += m[0].length;
+                const pos = m[1];
+                const grade = m[2];
+                let text = '';
+                let cls = 'bg-slate-800/80 text-slate-300 border-slate-600/50';
+
+                if (pos === 'First') {
+                    text = grade !== '-' ? `First \u00B7 ${grade}` : 'First';
+                    cls = 'bg-amber-500/20 text-amber-300 border-amber-500/35';
+                } else if (pos === 'Second') {
+                    text = grade !== '-' ? `Second \u00B7 ${grade}` : 'Second';
+                    cls = 'bg-slate-200/15 text-slate-200 border-slate-400/40';
+                } else if (pos === 'Third') {
+                    text = grade !== '-' ? `Third \u00B7 ${grade}` : 'Third';
+                    cls = 'bg-orange-500/20 text-orange-300 border-orange-500/35';
+                } else if (grade === 'A') {
+                    text = 'Grade A';
+                    cls = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35';
+                } else if (grade === 'B') {
+                    text = 'Grade B';
+                    cls = 'bg-sky-500/20 text-sky-300 border-sky-500/35';
+                } else {
+                    continue;
+                }
+                tokens.push({ text, cls });
+            }
+
+            if (matchedLength !== str.length || tokens.length === 0) {
+                return [{ text: str, cls: 'bg-slate-800/80 text-slate-200 border-slate-600/50' }];
+            }
+            return tokens;
+        }
+
+        // Open / Update Floating Seat Inspector
+        function openInspector(seat) {
+            const panel = document.getElementById('seat-inspector');
+            const dotEl = document.getElementById('inspector-dot');
+            const titleEl = document.getElementById('inspector-title');
+            const blockEl = document.getElementById('inspector-block');
+            const orderEl = document.getElementById('inspector-order');
+            const studentBody = document.getElementById('inspector-student-body');
+            const emptyBody = document.getElementById('inspector-empty-body');
+
+            titleEl.textContent = `Row ${seat.row}, Seat ${seat.col}`;
+            blockEl.textContent = `Block ${seat.block.letter} (Columns ${seat.block.range})`;
+            const seatNum = (typeof seat.fillIndex === 'number' ? seat.fillIndex : seat.index) + 1;
+            if (seat.student && seat.student.sheetOrder && seat.student.sheetOrder !== seatNum) {
+                orderEl.textContent = `#${seatNum} \u00B7 Sheet #${seat.student.sheetOrder}`;
+            } else {
+                orderEl.textContent = `#${seatNum}`;
+            }
+
+            if (!seat.student) {
+                dotEl.style.backgroundColor = '#64748b';
+                dotEl.style.boxShadow = 'none';
+                studentBody.classList.add('hidden');
+                emptyBody.classList.remove('hidden');
+            } else {
+                const st = seat.student;
+                const style = getCategoryStyle(st.category);
+                dotEl.style.backgroundColor = style.hex;
+                dotEl.style.boxShadow = `0 0 10px ${style.hex}`;
+
+                studentBody.classList.remove('hidden');
+                emptyBody.classList.add('hidden');
+
+                document.getElementById('inspector-chest').textContent = st.chest || '\u2014';
+                const grp = getChestGroup(st);
+                const grpEl = document.getElementById('inspector-group');
+                if (grp) {
+                    grpEl.textContent = `Group ${grp}`;
+                    grpEl.className = grp === 'A'
+                        ? 'rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide border border-white/25 bg-white/10 text-white'
+                        : 'rounded-md px-1.5 py-0.5 text-[10px] font-bold tracking-wide border border-slate-500/50 bg-slate-800/90 text-slate-300';
+                    grpEl.classList.remove('hidden');
+                } else {
+                    grpEl.classList.add('hidden');
+                }
+                document.getElementById('inspector-name').textContent = st.name || 'Unnamed Student';
+                document.getElementById('inspector-point').textContent = st.point !== '' ? st.point : '\u2014';
+
+                const catEl = document.getElementById('inspector-category');
+                catEl.textContent = normalizeCategory(st.category) || 'Uncategorized';
+                catEl.style.backgroundColor = `${style.hex}24`;
+                catEl.style.color = style.hex;
+                catEl.style.borderColor = `${style.hex}66`;
+
+                const badgesEl = document.getElementById('inspector-badges');
+                badgesEl.innerHTML = '';
+                const badges = parsePositionsAndGrades(st.positionsAndGrades);
+                if (badges.length === 0) {
+                    const none = document.createElement('span');
+                    none.className = 'text-[11px] text-slate-500';
+                    none.textContent = 'No positions or grades recorded';
+                    badgesEl.appendChild(none);
+                } else {
+                    badges.forEach(b => {
+                        const chip = document.createElement('span');
+                        chip.className = `rounded-md border px-2 py-0.5 text-[11px] font-semibold ${b.cls}`;
+                        chip.textContent = b.text;
+                        badgesEl.appendChild(chip);
+                    });
+                }
+            }
+
+            panel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+        }
+
+        function closeInspector() {
+            const panel = document.getElementById('seat-inspector');
+            panel.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+            const prev = selectedSeat;
+            selectedSeat = null;
+            if (prev) refreshSeatVisual(prev);
+            selectionRing.visible = false;
+        }
+
+        function selectSeat(seat, focusCamera = false) {
+            if (!seat) return;
+            const prev = selectedSeat;
+            selectedSeat = seat;
+            if (prev && prev !== seat) refreshSeatVisual(prev);
+            refreshSeatVisual(seat);
+
+            selectionRing.position.set(seat.group.position.x, 0.04, seat.group.position.z);
+            selectionRing.visible = true;
+            openInspector(seat);
+
+            if (focusCamera) {
+                const target = new THREE.Vector3(seat.group.position.x, 0.6, seat.group.position.z);
+                const camPos = new THREE.Vector3(seat.group.position.x + 2.5, 7.5, seat.group.position.z + 8.5);
+                animateCameraTo(camPos, target, null);
+            }
+        }
+
+        // Smooth Camera Transition Helper
+        function animateCameraTo(pos, target, activeBtnId) {
+            cameraTransition = {
+                startPos: camera.position.clone(),
+                endPos: pos.clone(),
+                startTarget: controls.target.clone(),
+                endTarget: target.clone(),
+                progress: 0
+            };
+            document.querySelectorAll('.control-btn').forEach(b => b.classList.remove('btn-active'));
+            if (activeBtnId) {
+                const btn = document.getElementById(activeBtnId);
+                if (btn) btn.classList.add('btn-active');
+            }
+        }
+
+        // Update floating hover tooltip
+        function updateHoverTooltip(seat, clientX, clientY) {
+            const tip = document.getElementById('hover-tooltip');
+            if (!seat) {
+                tip.classList.add('hidden');
+                return;
+            }
+            const dot = document.getElementById('tooltip-dot');
+            const chest = document.getElementById('tooltip-chest');
+            const seatLbl = document.getElementById('tooltip-seat');
+            const nameLbl = document.getElementById('tooltip-name');
+            const metaLbl = document.getElementById('tooltip-meta');
+
+            seatLbl.textContent = `R${seat.row} \u00B7 S${seat.col}`;
+
+            if (!seat.student) {
+                const seatNum = (typeof seat.fillIndex === 'number' ? seat.fillIndex : seat.index) + 1;
+                dot.style.backgroundColor = '#64748b';
+                chest.textContent = 'EMPTY SEAT';
+                nameLbl.textContent = `Block ${seat.block.letter} (#${seatNum})`;
+                metaLbl.textContent = 'Unassigned';
+            } else {
+                const st = seat.student;
+                const style = getCategoryStyle(st.category);
+                dot.style.backgroundColor = style.hex;
+                chest.textContent = st.chest;
+                nameLbl.textContent = st.name;
+                metaLbl.innerHTML = '';
+                const cSpan = document.createElement('span');
+                cSpan.style.color = style.hex;
+                cSpan.textContent = normalizeCategory(st.category);
+                const pSpan = document.createElement('span');
+                pSpan.textContent = st.point !== '' ? `${st.point} pts` : '';
+                metaLbl.appendChild(cSpan);
+                metaLbl.appendChild(pSpan);
+            }
+
+            tip.classList.remove('hidden');
+            const pad = 16;
+            const rect = tip.getBoundingClientRect();
+            let left = clientX + pad;
+            let top = clientY + pad;
+            if (left + rect.width > window.innerWidth - 12) left = clientX - rect.width - pad;
+            if (top + rect.height > window.innerHeight - 12) top = clientY - rect.height - pad;
+            tip.style.left = `${Math.max(8, left)}px`;
+            tip.style.top = `${Math.max(8, top)}px`;
+        }
+
+        // Pointer Move (Hover Highlight)
+        function onPointerMove(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(scene.children, true);
+            let foundSeat = null;
+
+            for (let i = 0; i < intersects.length; i++) {
+                if (intersects[i].object.userData && intersects[i].object.userData.seat) {
+                    foundSeat = intersects[i].object.userData.seat;
+                    break;
+                }
+            }
+
+            if (foundSeat !== hoveredSeat) {
+                const prev = hoveredSeat;
+                hoveredSeat = foundSeat;
+                if (prev) refreshSeatVisual(prev);
+                if (hoveredSeat) refreshSeatVisual(hoveredSeat);
+                renderer.domElement.style.cursor = hoveredSeat ? 'pointer' : 'grab';
+            }
+
+            updateHoverTooltip(hoveredSeat, event.clientX, event.clientY);
+        }
+
+        function onPointerDown(event) {
+            pointerDownPos.x = event.clientX;
+            pointerDownPos.y = event.clientY;
+        }
+
+        function onPointerUp(event) {
+            if (event.target !== renderer.domElement) return;
+            const dx = event.clientX - pointerDownPos.x;
+            const dy = event.clientY - pointerDownPos.y;
+            if (Math.hypot(dx, dy) > 6) return; // Ignore drags
+            if (hoveredSeat) {
+                selectSeat(hoveredSeat, false);
+            }
+        }
+
+        // Search UI
+        function setupSearch() {
+            const input = document.getElementById('search-input');
+            const clearBtn = document.getElementById('search-clear');
+            const resultsEl = document.getElementById('search-results');
+
+            function renderResults() {
+                const q = input.value.trim().toLowerCase();
+                if (!q) {
+                    clearBtn.classList.add('hidden');
+                    resultsEl.classList.add('hidden');
+                    resultsEl.innerHTML = '';
+                    return;
+                }
+                clearBtn.classList.remove('hidden');
+
+                const matches = seats.filter(s => {
+                    if (!s.student) return false;
+                    return (
+                        s.student.chest.toLowerCase().includes(q) ||
+                        s.student.name.toLowerCase().includes(q) ||
+                        normalizeCategory(s.student.category).toLowerCase().includes(q)
+                    );
+                }).slice(0, 12);
+
+                resultsEl.innerHTML = '';
+                resultsEl.classList.remove('hidden');
+
+                if (matches.length === 0) {
+                    const empty = document.createElement('div');
+                    empty.className = 'px-3 py-2 text-[11px] text-slate-400 text-center';
+                    empty.textContent = 'No matching students';
+                    resultsEl.appendChild(empty);
+                    return;
+                }
+
+                matches.forEach(seat => {
+                    const st = seat.student;
+                    const style = getCategoryStyle(st.category);
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'w-full flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left hover:bg-slate-700/60 transition';
+
+                    const dot = document.createElement('span');
+                    dot.className = 'h-2.5 w-2.5 rounded-full shrink-0';
+                    dot.style.backgroundColor = style.hex;
+
+                    const info = document.createElement('div');
+                    info.className = 'min-w-0 flex-1';
+
+                    const top = document.createElement('div');
+                    top.className = 'flex items-center justify-between gap-2';
+                    const ch = document.createElement('span');
+                    ch.className = 'text-[11px] font-bold text-white';
+                    ch.textContent = st.chest;
+                    const loc = document.createElement('span');
+                    loc.className = 'text-[10px] text-slate-400 font-medium whitespace-nowrap';
+                    loc.textContent = `R${seat.row}\u00B7S${seat.col}`;
+                    top.appendChild(ch);
+                    top.appendChild(loc);
+
+                    const nm = document.createElement('div');
+                    nm.className = 'text-[11px] text-slate-300 truncate';
+                    nm.textContent = st.name;
+
+                    info.appendChild(top);
+                    info.appendChild(nm);
+
+                    btn.appendChild(dot);
+                    btn.appendChild(info);
+
+                    btn.addEventListener('click', () => {
+                        activeCategoryFilter = null;
+                        activeAwardFilter = null;
+                        activeScoreFilter = null;
+                        refreshAllSeatVisuals();
+                        renderLegend();
+                        renderAwardScoreFilters();
+                        selectSeat(seat, true);
+                        resultsEl.classList.add('hidden');
+                    });
+
+                    resultsEl.appendChild(btn);
+                });
+            }
+
+            input.addEventListener('input', renderResults);
+            input.addEventListener('focus', () => {
+                if (input.value.trim()) renderResults();
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const firstBtn = resultsEl.querySelector('button');
+                    if (firstBtn) firstBtn.click();
+                } else if (e.key === 'Escape') {
+                    resultsEl.classList.add('hidden');
+                    input.blur();
+                }
+            });
+            clearBtn.addEventListener('click', () => {
+                input.value = '';
+                renderResults();
+                input.focus();
+            });
+        }
+
+        // RFC-4180 CSV parser (handles quoted fields, escaped quotes, CRLF/LF, BOM)
+        function parseCSV(text) {
+            const clean = text.replace(/^\uFEFF/, '');
+            const rows = [];
+            let row = [];
+            let field = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < clean.length; i++) {
+                const c = clean[i];
+                const next = clean[i + 1];
+
+                if (inQuotes) {
+                    if (c === '"' && next === '"') {
+                        field += '"';
+                        i++;
+                    } else if (c === '"') {
+                        inQuotes = false;
+                    } else {
+                        field += c;
+                    }
+                } else {
+                    if (c === '"') {
+                        inQuotes = true;
+                    } else if (c === ',') {
+                        row.push(field);
+                        field = '';
+                    } else if (c === '\r' && next === '\n') {
+                        row.push(field);
+                        rows.push(row);
+                        row = [];
+                        field = '';
+                        i++;
+                    } else if (c === '\n' || c === '\r') {
+                        row.push(field);
+                        rows.push(row);
+                        row = [];
+                        field = '';
+                    } else {
+                        field += c;
+                    }
+                }
+            }
+            if (field.length > 0 || row.length > 0) {
+                row.push(field);
+                rows.push(row);
+            }
+            return rows;
+        }
+
+        // Convert raw CSV rows into student objects matched by header name
+        function csvToStudents(csvText) {
+            const rows = parseCSV(csvText);
+            if (rows.length < 2) return null;
+
+            const headers = rows[0].map(h => h.trim().toUpperCase());
+            const idxChest = headers.indexOf('CHEST');
+            const idxName = headers.indexOf('NAME');
+            const idxPoint = headers.indexOf('POINT');
+            const idxCategory = headers.indexOf('CATEGORY');
+            const idxPG = headers.indexOf('POSITIONS_AND_GRADES');
+
+            if (idxChest === -1 || idxName === -1 || idxCategory === -1) {
+                return null;
+            }
+
+            const result = [];
+            for (let i = 1; i < rows.length; i++) {
+                const r = rows[i];
+                const chest = (r[idxChest] || '').trim();
+                const name = (r[idxName] || '').trim();
+                if (!chest && !name) continue;
+                result.push({
+                    chest,
+                    name,
+                    point: idxPoint !== -1 ? (r[idxPoint] || '').trim() : '',
+                    category: (r[idxCategory] || '').trim(),
+                    positionsAndGrades: idxPG !== -1 ? (r[idxPG] || '').trim() : ''
+                });
+            }
+            return result;
+        }
+
+        // Sync indicator helper
+        function setSyncStatus(mode, text) {
+            const dot = document.getElementById('sync-dot');
+            const label = document.getElementById('sync-label');
+            const icon = document.getElementById('sync-icon');
+
+            label.textContent = text;
+            icon.classList.remove('animate-spin');
+            dot.classList.remove('bg-emerald-400', 'bg-amber-400', 'bg-cyan-400', 'animate-pulse');
+
+            if (mode === 'syncing') {
+                dot.classList.add('bg-cyan-400', 'animate-pulse');
+                icon.classList.add('animate-spin');
+            } else if (mode === 'live') {
+                dot.classList.add('bg-emerald-400');
+            } else {
+                dot.classList.add('bg-amber-400');
+            }
+        }
+
+        // Fetch live data from Google Sheets (falls back to embedded snapshot on error/offline)
+        async function syncFromGoogleSheet(showError = false) {
+            setSyncStatus('syncing', 'Syncing Sheet...');
+            try {
+                const res = await fetch(`${SHEET_CSV_URL}&_t=${Date.now()}`, { cache: 'no-store' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const csvText = await res.text();
+                const liveStudents = csvToStudents(csvText);
+                if (!liveStudents || liveStudents.length === 0) {
+                    throw new Error('Empty or invalid sheet structure');
+                }
+                applyStudents(liveStudents);
+                setSyncStatus('live', `Live Sheet (${liveStudents.length})`);
+            } catch (err) {
+                console.warn('Google Sheet live sync unavailable, using embedded snapshot:', err);
+                setSyncStatus('snapshot', showError ? 'Offline Snapshot' : `Snapshot (${studentsData.length})`);
+            }
+        }
+
+        // Initialize Three.js Scene
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b0f19);
+            scene.fog = new THREE.FogExp2(0x0b0f19, 0.012);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.copy(DEFAULT_CAM_POS);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // OrbitControls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.copy(DEFAULT_TARGET);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            controls.minDistance = 6;
+            controls.maxDistance = 65;
+
+            // Lighting
+            const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.78);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+            dirLight.position.set(16, 32, 20);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 5;
+            dirLight.shadow.camera.far = 90;
+            const d = 28;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            const stageSpot = new THREE.SpotLight(0x38bdf8, 1.4, 50, Math.PI / 4, 0.6);
+            stageSpot.position.set(0, 14, -5);
+            stageSpot.target.position.set(0, 1, -15);
+            scene.add(stageSpot);
+            scene.add(stageSpot.target);
+
+            // Raycaster
+            raycaster = new THREE.Raycaster();
+            mouse = new THREE.Vector2();
+
+            // Build World
+            buildArenaEnvironment();
+            buildAislesAndLabels();
+            buildSeats();
+
+            // Load embedded snapshot immediately for instant render & offline safety
+            const initialStudents = EMBEDDED_STUDENTS.map(([chest, name, point, category, positionsAndGrades]) => ({
+                chest,
+                name,
+                point,
+                category,
+                positionsAndGrades
+            }));
+            applyStudents(initialStudents);
+            setSyncStatus('snapshot', `Snapshot (${initialStudents.length})`);
+
+            // Attempt live sync from Google Sheet
+            syncFromGoogleSheet(false);
+
+            // Event Listeners
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+            renderer.domElement.addEventListener('pointermove', onPointerMove);
+            renderer.domElement.addEventListener('pointerleave', () => updateHoverTooltip(null, 0, 0));
+            renderer.domElement.addEventListener('pointerdown', onPointerDown);
+            renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+            // UI Button Listeners
+            document.getElementById('btn-orbit').addEventListener('click', () => {
+                animateCameraTo(DEFAULT_CAM_POS, DEFAULT_TARGET, 'btn-orbit');
+            });
+            document.getElementById('btn-top').addEventListener('click', () => {
+                animateCameraTo(new THREE.Vector3(0, 38, 1.5), new THREE.Vector3(0, 0, 1.5), 'btn-top');
+            });
+            document.getElementById('btn-front').addEventListener('click', () => {
+                animateCameraTo(new THREE.Vector3(0, 8, -11), new THREE.Vector3(0, 1, 5), 'btn-front');
+            });
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                activeCategoryFilter = null;
+                activeAwardFilter = null;
+                activeScoreFilter = null;
+                refreshAllSeatVisuals();
+                renderLegend();
+                renderAwardScoreFilters();
+                animateCameraTo(DEFAULT_CAM_POS, DEFAULT_TARGET, 'btn-orbit');
+            });
+            document.getElementById('btn-sync').addEventListener('click', () => syncFromGoogleSheet(true));
+            document.getElementById('btn-clear-filter').addEventListener('click', () => {
+                activeCategoryFilter = null;
+                refreshAllSeatVisuals();
+                renderLegend();
+                renderAwardScoreFilters();
+            });
+            document.getElementById('btn-clear-award-score').addEventListener('click', () => {
+                activeAwardFilter = null;
+                activeScoreFilter = null;
+                refreshAllSeatVisuals();
+                renderAwardScoreFilters();
+            });
+            document.getElementById('close-inspector').addEventListener('click', closeInspector);
+
+            // Seating Order Controls
+            document.querySelectorAll('[data-order-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const nextMode = btn.dataset.orderMode;
+                    seatingOrderMode = nextMode;
+                    if (nextMode === 'bidaya-to-aliya') {
+                        customCategoryOrder = [...ASC_CATEGORY_ORDER.filter(c => categoryOrder.includes(c)), ...customCategoryOrder.filter(c => !ASC_CATEGORY_ORDER.includes(c))];
+                    } else if (nextMode === 'aliya-to-bidaya') {
+                        customCategoryOrder = [...DESC_CATEGORY_ORDER.filter(c => categoryOrder.includes(c)), ...customCategoryOrder.filter(c => !DESC_CATEGORY_ORDER.includes(c))];
+                    }
+                    reapplySeatingOrder();
+                });
+            });
+
+            // Row Fill Direction Controls (Snake vs All Left → Right)
+            document.querySelectorAll('[data-fill-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    rowFillMode = btn.dataset.fillMode;
+                    reapplySeatingOrder();
+                });
+            });
+
+            document.getElementById('btn-toggle-custom-order').addEventListener('click', () => {
+                const drawer = document.getElementById('custom-order-drawer');
+                const chevron = document.getElementById('custom-order-chevron');
+                const isHidden = drawer.classList.toggle('hidden');
+                chevron.style.transform = isHidden ? '' : 'rotate(180deg)';
+            });
+
+            document.getElementById('chk-separate-an').addEventListener('change', (e) => {
+                separateGroupsAN = e.target.checked;
+                if (seatingOrderMode === 'sheet') {
+                    seatingOrderMode = 'bidaya-to-aliya';
+                }
+                reapplySeatingOrder();
+            });
+
+            setupSearch();
+            animate();
+        }
+
+        // Render Loop
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (cameraTransition) {
+                cameraTransition.progress += 0.04;
+                const t = 1 - Math.pow(1 - Math.min(cameraTransition.progress, 1), 3);
+                camera.position.lerpVectors(cameraTransition.startPos, cameraTransition.endPos, t);
+                controls.target.lerpVectors(cameraTransition.startTarget, cameraTransition.endTarget, t);
+                if (cameraTransition.progress >= 1) cameraTransition = null;
+            }
+
+            if (selectionRing && selectionRing.visible) {
+                const s = 1 + Math.sin(performance.now() * 0.006) * 0.08;
+                selectionRing.scale.set(s, s, 1);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = init;
+    </script>
+</body>
+
+</html>
