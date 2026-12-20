@@ -107,6 +107,15 @@
         .legend-item.dimmed-filter {
             opacity: 0.4;
         }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
     </style>
 </head>
 
@@ -127,29 +136,31 @@
     </div>
 
     <!-- Top Navigation Bar -->
-    <header class="fixed top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
+    <header class="fixed top-0 left-0 right-0 z-20 flex items-center justify-between gap-2 px-3 py-2 sm:px-4 sm:py-3 md:px-6">
         <!-- Brand / Title -->
-        <div class="glass-panel flex items-center gap-3 rounded-xl px-4 py-2.5">
+        <div class="glass-panel flex items-center gap-2 sm:gap-3 rounded-xl px-2.5 py-2 sm:px-4 sm:py-2.5 min-w-0">
             <div
-                class="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30">
+                class="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-blue-600/20 text-blue-400 border border-blue-500/30">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path>
                 </svg>
             </div>
-            <div>
-                <h1 class="text-sm md:text-base font-bold tracking-wide text-white leading-tight">ARENA 3D SEATING MAP
+            <div class="min-w-0">
+                <h1 class="text-xs sm:text-sm md:text-base font-bold tracking-wide text-white leading-tight truncate">
+                    <span class="sm:hidden">ARENA 3D</span>
+                    <span class="hidden sm:inline">ARENA 3D SEATING MAP</span>
                 </h1>
-                <p id="header-subtitle" class="text-[11px] text-slate-400 leading-tight">20 Columns &bull; 11 Rows
+                <p id="header-subtitle" class="hidden sm:block text-[11px] text-slate-400 leading-tight truncate">20 Columns &bull; 11 Rows
                     &bull; 211 Students / 220 Seats</p>
             </div>
         </div>
 
         <!-- Center Sheet Sync Pill / Button -->
         <button id="btn-sync" title="Click to refresh data from Google Sheet"
-            class="glass-panel control-btn flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide text-slate-200 border border-slate-600/40">
-            <span id="sync-dot" class="h-2 w-2 rounded-full bg-amber-400"></span>
-            <span id="sync-label">Snapshot Data</span>
-            <svg id="sync-icon" class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2"
+            class="glass-panel control-btn flex items-center gap-1.5 sm:gap-2 rounded-full px-2.5 sm:px-4 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wide text-slate-200 border border-slate-600/40 shrink-0">
+            <span id="sync-dot" class="h-2 w-2 rounded-full bg-amber-400 shrink-0"></span>
+            <span id="sync-label" class="hidden sm:inline">Snapshot Data</span>
+            <svg id="sync-icon" class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
                 viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round"
                     d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
@@ -158,47 +169,69 @@
         </button>
 
         <!-- View Mode Controls -->
-        <div class="glass-panel flex items-center gap-1.5 rounded-xl p-1.5">
-            <button id="btn-orbit"
-                class="control-btn btn-active rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+        <div class="glass-panel flex items-center gap-1 rounded-xl p-1 sm:p-1.5 shrink-0">
+            <button id="btn-orbit" title="Orbit View"
+                class="control-btn btn-active rounded-lg border border-transparent px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round"
                         d="M21 12a9 9 0 11-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
                     <path stroke-linecap="round" stroke-linejoin="round" d="M21 3v5h-5"></path>
                 </svg>
-                Orbit
+                <span class="hidden md:inline">Orbit</span>
             </button>
-            <button id="btn-top"
-                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+            <button id="btn-top" title="Top-Down View"
+                class="control-btn rounded-lg border border-transparent px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <rect x="3" y="3" width="18" height="18" rx="2"></rect>
                     <path d="M3 9h18M9 21V9"></path>
                 </svg>
-                Top-Down
+                <span class="hidden md:inline">Top-Down</span>
             </button>
-            <button id="btn-front"
-                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+            <button id="btn-front" title="Front View"
+                class="control-btn rounded-lg border border-transparent px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round"
                         d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z">
                     </path>
                 </svg>
-                Front
+                <span class="hidden md:inline">Front</span>
             </button>
-            <button id="btn-reset"
-                class="control-btn rounded-lg border border-transparent px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+            <button id="btn-reset" title="Reset View & Filters"
+                class="control-btn rounded-lg border border-transparent px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-300 flex items-center gap-1.5">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round"
                         d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
                     </path>
                 </svg>
-                Reset
+                <span class="hidden md:inline">Reset</span>
             </button>
         </div>
     </header>
 
-    <!-- Search, Seating Order & Filter Panel (Top-Left) -->
-    <div class="fixed top-20 left-4 md:left-6 z-20 w-72 max-h-[calc(100vh-8.5rem)] overflow-y-auto search-results space-y-2.5 pr-0.5">
+    <!-- Collapsible Controls Toggle Button (Top-Left) -->
+    <button id="btn-toggle-controls" type="button" aria-expanded="false" aria-controls="controls-drawer"
+        class="fixed top-14 sm:top-20 left-3 md:left-6 z-30 glass-panel control-btn flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-slate-100 border border-slate-600/40">
+        <svg class="w-4 h-4 text-cyan-300 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+        </svg>
+        <span>Controls</span>
+        <span id="controls-active-badge"
+            class="hidden rounded-full bg-cyan-500/25 border border-cyan-400/50 px-1.5 py-0.2 text-[10px] font-bold text-cyan-200 tabular-nums">
+            0
+        </span>
+    </button>
+
+    <!-- Search, Seating Order & Filter Drawer (Hidden by default) -->
+    <div id="controls-drawer"
+        class="fixed top-[6.25rem] sm:top-[7.75rem] left-3 md:left-6 z-30 w-[calc(100vw-1.5rem)] max-w-[300px] sm:w-72 max-h-[calc(100vh-11rem)] sm:max-h-[calc(100vh-12.5rem)] overflow-y-auto search-results space-y-2.5 pr-0.5 transition-all duration-200 opacity-0 pointer-events-none -translate-y-2">
+        <div class="flex items-center justify-between px-1">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Search &amp; Filters</span>
+            <button id="btn-close-controls" type="button" title="Close controls"
+                class="glass-panel rounded-lg px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:text-white transition">
+                Hide &times;
+            </button>
+        </div>
         <div class="glass-panel rounded-2xl p-2.5">
             <div class="relative flex items-center">
                 <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" fill="none"
@@ -316,11 +349,20 @@
                 <div id="filter-results-list" class="search-results max-h-52 overflow-y-auto space-y-1"></div>
             </div>
         </div>
+
+        <!-- Subtle Touch / Mouse Hint inside Drawer -->
+        <div class="glass-panel rounded-xl px-3 py-2 text-[10px] text-slate-400 flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            <span><strong class="text-slate-200">Drag:</strong> Rotate</span>
+            <span>&bull;</span>
+            <span><strong class="text-slate-200">Pinch/Scroll:</strong> Zoom</span>
+            <span>&bull;</span>
+            <span><strong class="text-cyan-300">Tap Seat:</strong> Inspect</span>
+        </div>
     </div>
 
-    <!-- Floating Seat Inspector Panel (Top-Right) -->
+    <!-- Floating Seat Inspector Panel (Responsive: Bottom sheet on mobile, Top-Right on desktop) -->
     <aside id="seat-inspector"
-        class="fixed top-20 right-4 md:right-6 z-20 w-80 glass-panel rounded-2xl p-4 transition-all duration-300 opacity-0 pointer-events-none translate-y-2">
+        class="fixed left-3 right-3 bottom-16 sm:left-auto sm:bottom-auto sm:top-20 sm:right-6 z-20 sm:w-80 max-h-[60vh] overflow-y-auto search-results glass-panel rounded-2xl p-3.5 sm:p-4 transition-all duration-300 opacity-0 pointer-events-none translate-y-2">
         <div class="flex items-center justify-between border-b border-slate-700/70 pb-3 mb-3">
             <div class="flex items-center gap-2">
                 <span id="inspector-dot" class="h-3 w-3 rounded-sm bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
@@ -396,31 +438,18 @@
         </div>
     </aside>
 
-    <!-- Bottom-Left Subtle Controls Hint -->
-    <div
-        class="fixed bottom-4 left-4 md:left-6 z-20 hidden sm:flex items-center gap-2 glass-panel rounded-xl px-3.5 py-2 text-[11px] text-slate-300">
-        <span><strong class="text-white">Drag:</strong> Rotate</span>
-        <span class="text-slate-600">|</span>
-        <span><strong class="text-white">Right-Drag:</strong> Pan</span>
-        <span class="text-slate-600">|</span>
-        <span><strong class="text-white">Scroll:</strong> Zoom</span>
-        <span class="text-slate-600">|</span>
-        <span><strong class="text-cyan-300">Click Seat:</strong> Inspect</span>
-        <span class="text-slate-600">|</span>
-        <span><strong class="text-amber-300">Click Category:</strong> Filter</span>
-    </div>
-
-    <!-- Bottom-Right Category Legend with Live Counts & Filtering -->
-    <div class="fixed bottom-4 right-4 md:right-6 z-20 glass-panel rounded-2xl p-3 w-60">
-        <div class="flex items-center justify-between mb-2 px-1">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Categories</span>
-            <button id="btn-clear-filter"
-                class="hidden text-[10px] font-semibold text-cyan-300 hover:text-cyan-200 transition">Show All</button>
-        </div>
-        <div id="legend-list" class="space-y-1 text-xs"></div>
-        <div class="mt-2 pt-1.5 border-t border-slate-700/50 px-1 flex items-center justify-between text-[9px] text-slate-400">
-            <span>Bright shade: <strong class="text-slate-200">A</strong></span>
-            <span>Deeper shade: <strong class="text-slate-200">N</strong></span>
+    <!-- Bottom Horizontal Scrollable Category Strip -->
+    <div class="fixed bottom-3 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-fit md:max-w-[calc(100vw-2rem)] z-20 glass-panel rounded-2xl px-2 py-1.5">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+            <div id="legend-list" class="flex items-center gap-1 text-[11px] shrink-0"></div>
+            <button id="btn-clear-filter" type="button"
+                class="hidden shrink-0 rounded-full border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/30 transition">
+                Show All
+            </button>
+            <div class="hidden xl:flex items-center gap-2 pl-2 ml-1 border-l border-slate-700/60 text-[10px] text-slate-400 shrink-0">
+                <span>Bright: <strong class="text-slate-200">A</strong></span>
+                <span>Deep: <strong class="text-slate-200">N</strong></span>
+            </div>
         </div>
     </div>
 
@@ -1244,7 +1273,14 @@
             const countBadge = document.getElementById('filter-match-count');
             const wrapEl = document.getElementById('filter-results-wrap');
             const listEl = document.getElementById('filter-results-list');
+            const controlsBadge = document.getElementById('controls-active-badge');
             if (!awardEl || !scoreEl) return;
+
+            const activeCount = (activeAwardFilter ? 1 : 0) + (activeScoreFilter ? 1 : 0) + (activeCategoryFilter ? 1 : 0);
+            if (controlsBadge) {
+                controlsBadge.textContent = activeCount;
+                controlsBadge.classList.toggle('hidden', activeCount === 0);
+            }
 
             // Count per award & per score bucket across all seated students
             const awardCounts = { First: 0, Second: 0, Third: 0, A: 0, B: 0 };
@@ -1392,6 +1428,7 @@
 
                 btn.addEventListener('click', () => {
                     selectSeat(seat, true);
+                    if (window.innerWidth < 640) setControlsDrawerOpen(false);
                 });
 
                 listEl.appendChild(btn);
@@ -1490,42 +1527,36 @@
                 const gc = groupCounts.get(catNorm) || { A: 0, N: 0 };
                 const row = document.createElement('button');
                 row.type = 'button';
-                row.className = 'legend-item w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left';
+                row.title = gc.N > 0 ? `${catNorm} \u2014 A: ${gc.A} \u00B7 N: ${gc.N}` : `${catNorm} \u2014 A: ${gc.A}`;
+                row.className = 'legend-item flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/50 px-2.5 py-1 text-left shrink-0';
                 if (activeCategoryFilter === catNorm) row.classList.add('active-filter');
                 else if (activeCategoryFilter && activeCategoryFilter !== catNorm) row.classList.add('dimmed-filter');
 
-                const left = document.createElement('div');
-                left.className = 'flex items-center gap-2.5 min-w-0';
-
                 const swatch = document.createElement('span');
-                swatch.className = 'h-3 w-3 rounded shrink-0 border border-white/25';
+                swatch.className = 'h-2.5 w-2.5 rounded-full shrink-0 border border-white/25';
                 swatch.style.backgroundColor = style.hex;
-                swatch.style.boxShadow = `0 0 8px ${style.hex}66`;
+                swatch.style.boxShadow = `0 0 8px ${style.hex}88`;
 
-                const textWrap = document.createElement('div');
-                textWrap.className = 'min-w-0';
-
-                const label = document.createElement('div');
-                label.className = 'text-slate-100 font-medium truncate leading-tight';
+                const label = document.createElement('span');
+                label.className = 'text-slate-100 font-semibold leading-none';
                 label.textContent = catNorm;
 
-                const sub = document.createElement('div');
-                sub.className = 'text-[9px] text-slate-400 tabular-nums leading-tight mt-0.5';
-                sub.textContent = gc.N > 0 ? `A:${gc.A} \u00B7 N:${gc.N}` : `A:${gc.A}`;
-
-                textWrap.appendChild(label);
-                textWrap.appendChild(sub);
-
-                left.appendChild(swatch);
-                left.appendChild(textWrap);
-
                 const num = document.createElement('span');
-                num.className = 'font-bold tabular-nums ml-2';
+                num.className = 'font-bold tabular-nums text-[10px] leading-none';
                 num.style.color = style.hex;
                 num.textContent = count;
 
-                row.appendChild(left);
+                row.appendChild(swatch);
+                row.appendChild(label);
                 row.appendChild(num);
+
+                if (gc.N > 0) {
+                    const sub = document.createElement('span');
+                    sub.className = 'hidden lg:inline text-[9px] text-slate-400 tabular-nums leading-none';
+                    sub.textContent = `(${gc.A}/${gc.N})`;
+                    row.appendChild(sub);
+                }
+
                 row.addEventListener('click', () => toggleCategoryFilter(catNorm));
                 listEl.appendChild(row);
             });
@@ -1533,28 +1564,24 @@
             // Empty / Unassigned seats entry
             const emptyRow = document.createElement('button');
             emptyRow.type = 'button';
-            emptyRow.className = 'legend-item w-full flex items-center justify-between rounded-lg px-2 py-1.5 text-left border-t border-slate-700/50 mt-1 pt-2';
+            emptyRow.title = 'Unassigned / Empty Seats';
+            emptyRow.className = 'legend-item flex items-center gap-1.5 rounded-full border border-slate-700/60 bg-slate-900/50 px-2.5 py-1 text-left shrink-0';
             if (activeCategoryFilter === '__EMPTY__') emptyRow.classList.add('active-filter');
             else if (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__') emptyRow.classList.add('dimmed-filter');
 
-            const emptyLeft = document.createElement('div');
-            emptyLeft.className = 'flex items-center gap-2.5';
-
             const emptySwatch = document.createElement('span');
-            emptySwatch.className = 'h-3 w-3 rounded shrink-0 bg-slate-600 border border-slate-500/60';
+            emptySwatch.className = 'h-2.5 w-2.5 rounded-full shrink-0 bg-slate-600 border border-slate-500/60';
 
             const emptyLabel = document.createElement('span');
-            emptyLabel.className = 'text-slate-400 font-medium';
-            emptyLabel.textContent = 'Empty Seats';
-
-            emptyLeft.appendChild(emptySwatch);
-            emptyLeft.appendChild(emptyLabel);
+            emptyLabel.className = 'text-slate-300 font-medium leading-none';
+            emptyLabel.textContent = 'Empty';
 
             const emptyNum = document.createElement('span');
-            emptyNum.className = 'font-bold text-slate-400 tabular-nums';
+            emptyNum.className = 'font-bold text-slate-400 tabular-nums text-[10px] leading-none';
             emptyNum.textContent = emptyCount;
 
-            emptyRow.appendChild(emptyLeft);
+            emptyRow.appendChild(emptySwatch);
+            emptyRow.appendChild(emptyLabel);
             emptyRow.appendChild(emptyNum);
             emptyRow.addEventListener('click', () => toggleCategoryFilter('__EMPTY__'));
             listEl.appendChild(emptyRow);
@@ -1676,6 +1703,19 @@
             }
 
             panel.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+        }
+
+        function setControlsDrawerOpen(open) {
+            const drawer = document.getElementById('controls-drawer');
+            const btn = document.getElementById('btn-toggle-controls');
+            if (!drawer || !btn) return;
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.classList.toggle('btn-active', open);
+            if (open) {
+                drawer.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-2');
+            } else {
+                drawer.classList.add('opacity-0', 'pointer-events-none', '-translate-y-2');
+            }
         }
 
         function closeInspector() {
@@ -1892,6 +1932,7 @@
                         renderAwardScoreFilters();
                         selectSeat(seat, true);
                         resultsEl.classList.add('hidden');
+                        if (window.innerWidth < 640) setControlsDrawerOpen(false);
                     });
 
                     resultsEl.appendChild(btn);
@@ -2158,6 +2199,20 @@
                 renderAwardScoreFilters();
             });
             document.getElementById('close-inspector').addEventListener('click', closeInspector);
+
+            // Collapsible Controls Drawer Toggle (hidden by default)
+            const toggleControlsBtn = document.getElementById('btn-toggle-controls');
+            const closeControlsBtn = document.getElementById('btn-close-controls');
+            toggleControlsBtn.addEventListener('click', () => {
+                const isOpen = toggleControlsBtn.getAttribute('aria-expanded') === 'true';
+                setControlsDrawerOpen(!isOpen);
+            });
+            closeControlsBtn.addEventListener('click', () => setControlsDrawerOpen(false));
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && toggleControlsBtn.getAttribute('aria-expanded') === 'true') {
+                    setControlsDrawerOpen(false);
+                }
+            });
 
             // Seating Order Controls
             document.querySelectorAll('[data-order-mode]').forEach(btn => {
