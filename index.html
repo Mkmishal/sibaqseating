@@ -12,6 +12,8 @@
     <!-- Three.js (r128) & OrbitControls -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- SheetJS for real .xlsx Excel export (with built-in UTF-8 CSV fallback if offline) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -116,6 +118,311 @@
             -ms-overflow-style: none;
             scrollbar-width: none;
         }
+
+        /* Print View (hidden on screen, sole visible layout when printing) */
+        #print-view {
+            display: none;
+        }
+
+        @page {
+            size: A4 landscape;
+            margin: 10mm;
+        }
+
+        @media print {
+            html,
+            body {
+                width: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                user-select: text !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+
+            #canvas-container,
+            header,
+            #btn-toggle-controls,
+            #controls-drawer,
+            #seat-inspector,
+            #hover-tooltip,
+            #bottom-legend-bar {
+                display: none !important;
+            }
+
+            #print-view {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            }
+
+            .print-header {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-end;
+                border-bottom: 2px solid #0f172a;
+                padding-bottom: 8px;
+                margin-bottom: 10px;
+                gap: 12px;
+            }
+
+            .print-title {
+                font-size: 16pt;
+                font-weight: 800;
+                color: #0f172a;
+                margin: 0;
+                letter-spacing: -0.01em;
+            }
+
+            .print-subtitle {
+                font-size: 8.5pt;
+                color: #475569;
+                margin-top: 3px;
+            }
+
+            .print-meta {
+                text-align: right;
+                font-size: 8pt;
+                color: #334155;
+                white-space: nowrap;
+            }
+
+            .print-table {
+                width: 100%;
+                border-collapse: collapse;
+                font-size: 8.2pt;
+                color: #0f172a;
+            }
+
+            .print-table thead {
+                display: table-header-group;
+            }
+
+            .print-table th {
+                background: #f1f5f9 !important;
+                color: #0f172a !important;
+                font-weight: 700;
+                text-transform: uppercase;
+                font-size: 7pt;
+                letter-spacing: 0.04em;
+                text-align: left;
+                padding: 5px 6px;
+                border: 1px solid #cbd5e1;
+                white-space: nowrap;
+            }
+
+            .print-table td {
+                padding: 4px 6px;
+                border: 1px solid #cbd5e1;
+                vertical-align: top;
+                line-height: 1.3;
+            }
+
+            .print-table tbody tr:nth-child(even) {
+                background: #f8fafc !important;
+            }
+
+            .print-table tr {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+
+            .print-cat-dot {
+                display: inline-block;
+                width: 7px;
+                height: 7px;
+                border-radius: 999px;
+                margin-right: 5px;
+                vertical-align: middle;
+                border: 0.5px solid rgba(15, 23, 42, 0.25);
+            }
+
+            .print-range-pill {
+                display: inline-block;
+                padding: 1px 5px;
+                border-radius: 4px;
+                border: 1px solid #cbd5e1;
+                background: #f1f5f9 !important;
+                font-size: 7.4pt;
+                font-weight: 600;
+                white-space: nowrap;
+            }
+
+            .print-num {
+                text-align: center;
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+
+            .print-group-row td {
+                background: #e2e8f0 !important;
+                color: #0f172a !important;
+                font-weight: 700;
+                font-size: 7.5pt;
+                letter-spacing: 0.04em;
+                text-transform: uppercase;
+                padding: 3px 6px;
+            }
+
+            /* Page 1 Printed 2D Seating Map */
+            .print-map-section {
+                break-inside: avoid;
+                page-break-inside: avoid;
+                break-after: page;
+                page-break-after: always;
+            }
+
+            .print-map-stage {
+                width: 58%;
+                margin: 0 auto 2.5mm auto;
+                text-align: center;
+                font-size: 7.5pt;
+                font-weight: 800;
+                letter-spacing: 0.25em;
+                text-transform: uppercase;
+                color: #0f172a;
+                background: #e2e8f0 !important;
+                border: 1pt solid #64748b;
+                border-bottom: 2.5pt solid #0284c7;
+                border-radius: 1.5mm;
+                padding: 1.2mm 0;
+            }
+
+            .print-map-grid {
+                display: grid;
+                grid-template-columns: 13mm repeat(5, 1fr) 3mm repeat(5, 1fr) 3mm repeat(5, 1fr) 3mm repeat(5, 1fr);
+                gap: 1.2mm 1mm;
+                align-items: stretch;
+                width: 100%;
+            }
+
+            .print-map-block-hdr {
+                text-align: center;
+                font-size: 6.5pt;
+                font-weight: 800;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #0f172a;
+                background: #e2e8f0 !important;
+                border: 0.5pt solid #94a3b8;
+                border-radius: 1.5mm;
+                padding: 1mm 0;
+            }
+
+            .print-map-col-hdr {
+                text-align: center;
+                font-size: 6pt;
+                font-weight: 700;
+                color: #475569;
+                padding-bottom: 0.5mm;
+            }
+
+            .print-map-row-hdr {
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: flex-end;
+                padding-right: 1.5mm;
+                font-size: 6.6pt;
+                font-weight: 800;
+                color: #0f172a;
+                line-height: 1.15;
+                white-space: nowrap;
+            }
+
+            .print-map-row-dir {
+                font-size: 5.8pt;
+                font-weight: 700;
+                color: #475569;
+            }
+
+            .print-map-aisle {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            .print-seat-box {
+                border: 0.6pt solid #94a3b8;
+                border-top-width: 2.2pt;
+                border-radius: 1.2mm;
+                padding: 1.4mm 0.6mm;
+                text-align: center;
+                min-height: 10.6mm;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                line-height: 1.12;
+                overflow: hidden;
+            }
+
+            .print-seat-box.is-empty {
+                background: #f8fafc !important;
+                border: 0.6pt dashed #cbd5e1;
+                color: #94a3b8;
+            }
+
+            .print-seat-box.is-dimmed {
+                opacity: 0.2 !important;
+            }
+
+            .print-seat-num {
+                font-size: 8.2pt;
+                font-weight: 800;
+                color: #0f172a;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .print-seat-box.is-empty .print-seat-num {
+                color: #94a3b8;
+                font-weight: 600;
+                font-size: 7pt;
+            }
+
+            .print-seat-chest {
+                font-size: 5.1pt;
+                font-weight: 600;
+                color: #334155;
+                margin-top: 0.4mm;
+                white-space: nowrap;
+            }
+
+            .print-map-legend {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: center;
+                gap: 4mm;
+                margin-top: 3.5mm;
+                padding: 2mm 3mm;
+                border: 0.6pt solid #cbd5e1;
+                border-radius: 2mm;
+                background: #f8fafc !important;
+                font-size: 7pt;
+                color: #0f172a;
+            }
+
+            .print-legend-item {
+                display: flex;
+                align-items: center;
+                gap: 1.5mm;
+                white-space: nowrap;
+            }
+
+            .print-legend-swatch {
+                display: inline-block;
+                width: 3.2mm;
+                height: 3.2mm;
+                border-radius: 0.8mm;
+                border: 0.5pt solid rgba(15, 23, 42, 0.35);
+            }
+        }
     </style>
 </head>
 
@@ -205,6 +512,24 @@
                 </svg>
                 <span class="hidden md:inline">Reset</span>
             </button>
+            <button id="btn-print-top" title="Print Current Seating List"
+                class="control-btn rounded-lg border border-emerald-500/40 bg-emerald-600/20 hover:bg-emerald-600/35 px-2 sm:px-3 py-1.5 text-xs font-semibold text-emerald-200 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z">
+                    </path>
+                </svg>
+                <span class="hidden md:inline">Print</span>
+            </button>
+            <button id="btn-excel-top" title="Download Excel (.xlsx) of Current Seating"
+                class="control-btn rounded-lg border border-sky-500/40 bg-sky-600/20 hover:bg-sky-600/35 px-2 sm:px-3 py-1.5 text-xs font-semibold text-sky-200 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3">
+                    </path>
+                </svg>
+                <span class="hidden md:inline">Excel</span>
+            </button>
         </div>
     </header>
 
@@ -267,12 +592,12 @@
 
             <div class="grid grid-cols-3 gap-1">
                 <button type="button" data-order-mode="sheet"
-                    class="order-pill order-pill-active rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
+                    class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
                     title="Exact order from Google Sheet">
                     Sheet
                 </button>
                 <button type="button" data-order-mode="bidaya-to-aliya"
-                    class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
+                    class="order-pill order-pill-active rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1.5 text-[10px] font-semibold text-slate-300 truncate"
                     title="Bidāyah → Ūlā → Thāniyah → Thānawiyyah → ʿĀliyah">
                     Bidāyah &rarr;
                 </button>
@@ -296,8 +621,24 @@
                 </button>
             </div>
 
+            <div class="mt-2 pt-2 border-t border-slate-700/50">
+                <div class="text-[9px] font-semibold uppercase tracking-wider text-slate-500 px-1 mb-1">Inside Each Category</div>
+                <div class="grid grid-cols-2 gap-1">
+                    <button type="button" data-inner-sort="position"
+                        class="order-pill order-pill-active rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1 text-[10px] font-semibold text-slate-300 truncate"
+                        title="1st positions → 2nd & below → 3rd & below → Grades only">
+                        1st &rarr; 2nd &rarr; 3rd &rarr; Gr
+                    </button>
+                    <button type="button" data-inner-sort="sheet"
+                        class="order-pill rounded-lg border border-slate-700/60 bg-slate-900/50 px-1.5 py-1 text-[10px] font-semibold text-slate-300 truncate"
+                        title="Keep original sheet order inside each category">
+                        Sheet Order
+                    </button>
+                </div>
+            </div>
+
             <div id="order-summary" class="mt-2 px-1 text-[10px] text-slate-400 leading-snug truncate">
-                Exact sheet order (A then N) &bull; Snake rows
+                BIDĀYAH &rarr; ŪLĀ &rarr; THĀNIYAH &rarr; THĀNAWIYYAH &rarr; ʿᾹLIYAH &bull; A then N each &bull; 1st&rarr;Gr &bull; Snake
             </div>
 
             <!-- Collapsible Custom Category Order Drawer -->
@@ -348,6 +689,37 @@
                 </div>
                 <div id="filter-results-list" class="search-results max-h-52 overflow-y-auto space-y-1"></div>
             </div>
+        </div>
+
+        <!-- Export & Print Card -->
+        <div class="glass-panel rounded-2xl p-2.5 space-y-1.5">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-1">Export &amp; Print</div>
+            <button id="btn-print-all" type="button"
+                class="w-full rounded-xl bg-emerald-600/85 hover:bg-emerald-500 border border-emerald-400/40 px-3 py-2 text-xs font-semibold text-white flex items-center justify-center gap-2 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z">
+                    </path>
+                </svg>
+                <span id="btn-print-all-label">Print All Seated</span>
+            </button>
+            <button id="btn-print-filtered" type="button"
+                class="hidden w-full rounded-xl bg-cyan-600/25 hover:bg-cyan-600/40 border border-cyan-400/50 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 flex items-center justify-center gap-1.5 transition">
+                <span id="btn-print-filtered-label">Print Filtered Only</span>
+            </button>
+            <button id="btn-excel-all" type="button"
+                class="w-full rounded-xl bg-sky-600/80 hover:bg-sky-500 border border-sky-400/40 px-3 py-2 text-xs font-semibold text-white flex items-center justify-center gap-2 transition">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3">
+                    </path>
+                </svg>
+                <span id="btn-excel-all-label">Download Excel (.xlsx)</span>
+            </button>
+            <button id="btn-excel-filtered" type="button"
+                class="hidden w-full rounded-xl bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 px-3 py-1.5 text-[11px] font-semibold text-sky-200 flex items-center justify-center gap-1.5 transition">
+                <span id="btn-excel-filtered-label">Excel Filtered Only</span>
+            </button>
         </div>
 
         <!-- Subtle Touch / Mouse Hint inside Drawer -->
@@ -423,8 +795,10 @@
 
                 <!-- Positions & Grades -->
                 <div class="rounded-xl bg-slate-900/65 border border-slate-700/50 p-3">
-                    <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Positions &amp;
-                        Grades</div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Positions &amp; Grades</div>
+                        <span id="inspector-tier" class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-300 border border-slate-600/40"></span>
+                    </div>
                     <div id="inspector-badges" class="flex flex-wrap gap-1.5"></div>
                 </div>
             </div>
@@ -439,7 +813,7 @@
     </aside>
 
     <!-- Bottom Horizontal Scrollable Category Strip -->
-    <div class="fixed bottom-3 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-fit md:max-w-[calc(100vw-2rem)] z-20 glass-panel rounded-2xl px-2 py-1.5">
+    <div id="bottom-legend-bar" class="fixed bottom-3 left-3 right-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-fit md:max-w-[calc(100vw-2rem)] z-20 glass-panel rounded-2xl px-2 py-1.5">
         <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
             <div id="legend-list" class="flex items-center gap-1 text-[11px] shrink-0"></div>
             <button id="btn-clear-filter" type="button"
@@ -452,6 +826,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Dedicated Print View (populated dynamically, visible only when printing) -->
+    <section id="print-view" aria-hidden="true"></section>
 
     <script>
         /**
@@ -535,8 +912,9 @@
         let seats = []; // Array of seat objects in row-major order (Row 1 Col 1..20, Row 2 Col 1..20, ...)
         let rawStudents = []; // Untouched sheet order
         let studentsData = []; // Currently displayed order
-        let seatingOrderMode = 'sheet'; // 'sheet' | 'bidaya-to-aliya' | 'aliya-to-bidaya' | 'custom'
+        let seatingOrderMode = 'bidaya-to-aliya'; // 'sheet' | 'bidaya-to-aliya' | 'aliya-to-bidaya' | 'custom'
         let rowFillMode = 'snake'; // 'snake' (L→R, R→L, ...) | 'ltr' (always L→R)
+        let innerSortMode = 'position'; // 'position' (1st→2nd→3rd→Grades) | 'sheet'
         let customCategoryOrder = [];
         let separateGroupsAN = false;
         let hoveredSeat = null;
@@ -711,7 +1089,7 @@
             return { group, clickableMeshes: [seatMesh, backMesh] };
         }
 
-        // Build Arena Environment (Floor, Stage, Jumbotron, Tiered Walls)
+        // Build Arena Environment (Floor, Low-Profile Stage, Jumbotron, Tiered Walls)
         function buildArenaEnvironment() {
             const floorGeo = new THREE.PlaneGeometry(140, 140);
             const floorMat = new THREE.MeshStandardMaterial({
@@ -724,62 +1102,54 @@
             floor.receiveShadow = true;
             scene.add(floor);
 
-            // Stage at the front (facing Row 1 at Z < -5.5)
+            // Sleek low-profile stage at the front (height 0.36 — never blocks any chair view)
             const stageGroup = new THREE.Group();
-            stageGroup.position.set(0, 0, -15.5);
+            stageGroup.position.set(0, 0, -10.0);
 
             const stageDeck = new THREE.Mesh(
-                new THREE.BoxGeometry(24, 1.4, 9),
-                new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.5, metalness: 0.3 })
+                new THREE.BoxGeometry(14, 0.36, 3.4),
+                new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.48, metalness: 0.35 })
             );
-            stageDeck.position.y = 0.7;
+            stageDeck.position.y = 0.18;
             stageDeck.receiveShadow = true;
             stageDeck.castShadow = true;
             stageGroup.add(stageDeck);
 
+            // Subtle outer edge trim on the stage top
+            const stageEdge = new THREE.Mesh(
+                new THREE.BoxGeometry(14.12, 0.04, 3.52),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 })
+            );
+            stageEdge.position.y = 0.35;
+            stageGroup.add(stageEdge);
+
+            // Thin glowing cyan front strip facing Row 1
             const stageStrip = new THREE.Mesh(
-                new THREE.BoxGeometry(24.05, 0.08, 0.1),
+                new THREE.BoxGeometry(14.14, 0.06, 0.08),
                 new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
             );
-            stageStrip.position.set(0, 1.38, 4.52);
+            stageStrip.position.set(0, 0.34, 1.73);
             stageGroup.add(stageStrip);
 
-            const backdrop = new THREE.Mesh(
-                new THREE.BoxGeometry(19, 8.5, 0.4),
-                new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0c192c, roughness: 0.4 })
+            // Low centered access step facing the seating
+            const stepMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(3.4, 0.18, 0.55),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.3 })
             );
-            backdrop.position.set(0, 5.6, -3.5);
-            stageGroup.add(backdrop);
+            stepMesh.position.set(0, 0.09, 1.98);
+            stepMesh.receiveShadow = true;
+            stageGroup.add(stepMesh);
 
-            const trussMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.85, roughness: 0.25 });
-            const topBar = new THREE.Mesh(new THREE.BoxGeometry(22, 0.5, 0.5), trussMat);
-            topBar.position.set(0, 10.5, 2.5);
-            stageGroup.add(topBar);
+            // Flat 'STAGE' label painted on the deck surface (no upright wall)
+            const stageLabelTex = createLabelTexture('STAGE', 512, 128, 78, '#bae6fd');
+            const stageLabel = new THREE.Mesh(
+                new THREE.PlaneGeometry(7.2, 1.8),
+                new THREE.MeshBasicMaterial({ map: stageLabelTex, transparent: true, depthWrite: false })
+            );
+            stageLabel.rotation.x = -Math.PI / 2;
+            stageLabel.position.set(0, 0.385, 0);
+            stageGroup.add(stageLabel);
 
-            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10.5, 0.6), trussMat);
-            leftPillar.position.set(-10.8, 5.25, 2.5);
-            stageGroup.add(leftPillar);
-
-            const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.6, 10.5, 0.6), trussMat);
-            rightPillar.position.set(10.8, 5.25, 2.5);
-            stageGroup.add(rightPillar);
-
-            const speakerMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.7 });
-            [-12.5, 12.5].forEach(x => {
-                const speaker = new THREE.Mesh(new THREE.BoxGeometry(1.6, 4.2, 1.5), speakerMat);
-                speaker.position.set(x, 7.6, 2.8);
-                stageGroup.add(speaker);
-            });
-
-            for (let i = -8; i <= 8; i += 3.2) {
-                const fixture = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.18, 0.24, 0.45, 8),
-                    new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
-                );
-                fixture.position.set(i, 10.15, 2.6);
-                fixture.rotation.x = 0.5;
-                stageGroup.add(fixture);
-            }
             scene.add(stageGroup);
 
             // Suspended Circular Scoreboard / Jumbotron
@@ -991,11 +1361,62 @@
             return 2;
         }
 
+        // Tier rank inside a category:
+        // 0 = any First position, 1 = any Second (and below), 2 = any Third (and below), 3 = Grades only, 4 = None
+        function getStudentPositionTier(student) {
+            const flags = getStudentAwardFlags(student);
+            if (flags.First) return 0;
+            if (flags.Second) return 1;
+            if (flags.Third) return 2;
+            if (flags.A || flags.B) return 3;
+            return 4;
+        }
+
+        const POSITION_TIER_LABELS = {
+            0: { text: '1st Tier', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/35' },
+            1: { text: '2nd Tier', cls: 'bg-slate-200/15 text-slate-200 border-slate-400/40' },
+            2: { text: '3rd Tier', cls: 'bg-orange-500/20 text-orange-300 border-orange-500/35' },
+            3: { text: 'Grades Only', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/35' },
+            4: { text: 'None', cls: 'bg-slate-800/90 text-slate-400 border-slate-600/40' }
+        };
+
         // Build ordered student list from untouched raw sheet rows
         function getOrderedStudents(sourceList) {
+            const compareInner = (a, b) => {
+                if (innerSortMode === 'position') {
+                    const ta = getStudentPositionTier(a);
+                    const tb = getStudentPositionTier(b);
+                    if (ta !== tb) return ta - tb;
+                }
+                return a.sheetOrder - b.sheetOrder;
+            };
+
             if (seatingOrderMode === 'sheet') {
-                return [...sourceList];
+                if (innerSortMode !== 'position') {
+                    return [...sourceList];
+                }
+                // Preserve exact contiguous (category, A/N) runs from the sheet, sorting within each run by position tier
+                const result = [];
+                let run = [];
+                let runKey = null;
+                const flush = () => {
+                    if (run.length === 0) return;
+                    run.sort(compareInner);
+                    result.push(...run);
+                    run = [];
+                };
+                sourceList.forEach(s => {
+                    const key = `${normalizeCategory(s.category)}||${getChestGroup(s)}`;
+                    if (key !== runKey) {
+                        flush();
+                        runKey = key;
+                    }
+                    run.push(s);
+                });
+                flush();
+                return result;
             }
+
             const orderArr = getActiveOrderArray() || [];
             const rankMap = new Map(orderArr.map((cat, idx) => [normalizeCategory(cat), idx]));
 
@@ -1011,7 +1432,7 @@
                 if (ra !== rb) return ra - rb;
                 // Within each category, always seat A before N
                 if (ga !== gb) return ga - gb;
-                return a.sheetOrder - b.sheetOrder;
+                return compareInner(a, b);
             });
         }
 
@@ -1027,17 +1448,23 @@
                 btn.classList.toggle('order-pill-active', isActive);
             });
 
+            document.querySelectorAll('[data-inner-sort]').forEach(btn => {
+                const isActive = btn.dataset.innerSort === innerSortMode;
+                btn.classList.toggle('order-pill-active', isActive);
+            });
+
             const summaryEl = document.getElementById('order-summary');
             const chkAN = document.getElementById('chk-separate-an');
             if (chkAN) chkAN.checked = separateGroupsAN;
 
             const fillText = rowFillMode === 'snake' ? 'Snake' : 'L\u2192R';
+            const innerText = innerSortMode === 'position' ? '1st\u2192Gr' : 'Sheet pts';
             if (seatingOrderMode === 'sheet') {
-                summaryEl.textContent = `Exact sheet order (A then N) \u2022 ${fillText}`;
+                summaryEl.textContent = `Sheet groups (A then N) \u2022 ${innerText} \u2022 ${fillText}`;
             } else {
                 const activeOrder = (getActiveOrderArray() || []).filter(c => categoryOrder.includes(c));
                 const suffix = separateGroupsAN ? 'all A, then N' : 'A then N each';
-                summaryEl.textContent = `${activeOrder.join(' \u2192 ')} \u2022 ${suffix} \u2022 ${fillText}`;
+                summaryEl.textContent = `${activeOrder.join(' \u2192 ')} \u2022 ${suffix} \u2022 ${innerText} \u2022 ${fillText}`;
             }
 
             const listEl = document.getElementById('custom-order-list');
@@ -1239,6 +1666,610 @@
             return Number.isFinite(v) ? v : NaN;
         }
 
+        function getStudentPointRangeLabel(student) {
+            const pts = getStudentScoreValue(student);
+            if (Number.isNaN(pts)) return '\u2014';
+            const match = SCORE_FILTERS.find(f => f.test(pts));
+            return match ? match.label : '\u2014';
+        }
+
+        let printPreparedByButton = false;
+
+        // Build the 2D Seating Map grid (11 rows x 20 columns in 4 blocks A–D) for Page 1 of the printout
+        function buildPrintSeatingMap(filteredOnly = false) {
+            const section = document.createElement('div');
+            section.className = 'print-map-section';
+
+            // Matching low-profile STAGE bar at the top of the printed map
+            const stageBar = document.createElement('div');
+            stageBar.className = 'print-map-stage';
+            stageBar.textContent = 'Stage';
+            section.appendChild(stageBar);
+
+            const grid = document.createElement('div');
+            grid.className = 'print-map-grid';
+
+            const addSpacer = () => {
+                const sp = document.createElement('div');
+                sp.className = 'print-map-aisle';
+                grid.appendChild(sp);
+            };
+
+            // Row 0: Block headers (A, B, C, D)
+            grid.appendChild(document.createElement('div'));
+            ['A (1\u20135)', 'B (6\u201310)', 'C (11\u201315)', 'D (16\u201320)'].forEach((label, bIdx) => {
+                const bh = document.createElement('div');
+                bh.className = 'print-map-block-hdr';
+                bh.style.gridColumn = 'span 5';
+                bh.textContent = `Block ${label}`;
+                grid.appendChild(bh);
+                if (bIdx < 3) addSpacer();
+            });
+
+            // Row 1: Column numbers (1..20)
+            grid.appendChild(document.createElement('div'));
+            for (let c = 1; c <= COLS; c++) {
+                const ch = document.createElement('div');
+                ch.className = 'print-map-col-hdr';
+                ch.textContent = c;
+                grid.appendChild(ch);
+                if (c === 5 || c === 10 || c === 15) addSpacer();
+            }
+
+            // Rows 1..11 with direction arrows & seat boxes
+            const catTotals = new Map();
+            let emptyTotal = 0;
+
+            for (let r = 1; r <= ROWS; r++) {
+                const isReverse = rowFillMode === 'snake' && (r % 2 === 0);
+                const rh = document.createElement('div');
+                rh.className = 'print-map-row-hdr';
+                const rLabel = document.createElement('span');
+                rLabel.textContent = `ROW ${r}`;
+                const rDir = document.createElement('span');
+                rDir.className = 'print-map-row-dir';
+                rDir.textContent = isReverse ? '\u2190 R\u2013L' : 'L\u2013R \u2192';
+                rh.appendChild(rLabel);
+                rh.appendChild(rDir);
+                grid.appendChild(rh);
+
+                for (let c = 1; c <= COLS; c++) {
+                    const seat = seats[(r - 1) * COLS + (c - 1)];
+                    const box = document.createElement('div');
+                    box.className = 'print-seat-box';
+
+                    const seatNum = (seat && typeof seat.fillIndex === 'number' ? seat.fillIndex : ((r - 1) * COLS + (c - 1))) + 1;
+
+                    if (!seat || !seat.student) {
+                        emptyTotal++;
+                        box.classList.add('is-empty');
+                        if (filteredOnly && !doesSeatMatchFilters(seat || { student: null })) {
+                            box.classList.add('is-dimmed');
+                        }
+                        const numEl = document.createElement('div');
+                        numEl.className = 'print-seat-num';
+                        numEl.textContent = `#${seatNum}`;
+                        const subEl = document.createElement('div');
+                        subEl.className = 'print-seat-chest';
+                        subEl.textContent = 'EMPTY';
+                        box.appendChild(numEl);
+                        box.appendChild(subEl);
+                    } else {
+                        const st = seat.student;
+                        const normCat = normalizeCategory(st.category);
+                        const style = getCategoryStyle(normCat);
+                        const grp = getChestGroup(st);
+
+                        if (!catTotals.has(normCat)) catTotals.set(normCat, { A: 0, N: 0, total: 0 });
+                        const ct = catTotals.get(normCat);
+                        ct.total++;
+                        if (grp === 'A' || grp === 'N') ct[grp]++;
+
+                        // Soft category tint (slightly deeper for Group N) + solid top bar
+                        box.style.backgroundColor = grp === 'N' ? `${style.hex}3b` : `${style.hex}1c`;
+                        box.style.borderColor = `${style.hex}99`;
+                        box.style.borderTopColor = style.hex;
+
+                        if (filteredOnly && !doesSeatMatchFilters(seat)) {
+                            box.classList.add('is-dimmed');
+                        } else if (filteredOnly) {
+                            box.style.borderWidth = '1.1pt';
+                            box.style.borderTopWidth = '2.5pt';
+                        }
+
+                        const numEl = document.createElement('div');
+                        numEl.className = 'print-seat-num';
+                        numEl.textContent = seatNum;
+
+                        const chEl = document.createElement('div');
+                        chEl.className = 'print-seat-chest';
+                        chEl.textContent = st.chest || '';
+
+                        box.appendChild(numEl);
+                        box.appendChild(chEl);
+                    }
+
+                    grid.appendChild(box);
+                    if (c === 5 || c === 10 || c === 15) addSpacer();
+                }
+            }
+
+            section.appendChild(grid);
+
+            // Compact Color Legend beneath the 2D Map
+            const legend = document.createElement('div');
+            legend.className = 'print-map-legend';
+
+            categoryOrder.forEach(catNorm => {
+                const ct = catTotals.get(catNorm);
+                if (!ct) return;
+                const style = getCategoryStyle(catNorm);
+                const item = document.createElement('div');
+                item.className = 'print-legend-item';
+
+                const sw = document.createElement('span');
+                sw.className = 'print-legend-swatch';
+                sw.style.backgroundColor = style.hex;
+
+                const txt = document.createElement('span');
+                txt.style.fontWeight = '700';
+                txt.textContent = ct.N > 0 ? `${catNorm}: ${ct.total} (A:${ct.A}/N:${ct.N})` : `${catNorm}: ${ct.total} (A:${ct.A})`;
+
+                item.appendChild(sw);
+                item.appendChild(txt);
+                legend.appendChild(item);
+            });
+
+            const emptyItem = document.createElement('div');
+            emptyItem.className = 'print-legend-item';
+            const emptySw = document.createElement('span');
+            emptySw.className = 'print-legend-swatch';
+            emptySw.style.backgroundColor = '#f8fafc';
+            emptySw.style.borderStyle = 'dashed';
+            const emptyTxt = document.createElement('span');
+            emptyTxt.textContent = `Empty: ${emptyTotal}`;
+            emptyItem.appendChild(emptySw);
+            emptyItem.appendChild(emptyTxt);
+            legend.appendChild(emptyItem);
+
+            const shadeNote = document.createElement('div');
+            shadeNote.className = 'print-legend-item';
+            shadeNote.style.color = '#475569';
+            shadeNote.textContent = 'Light tint: A \u00B7 Deeper tint: N';
+            legend.appendChild(shadeNote);
+
+            section.appendChild(legend);
+            return section;
+        }
+
+        // Build clean, light-theme printable seating table matching the exact active seating order
+        function buildPrintView(filteredOnly = false) {
+            const container = document.getElementById('print-view');
+            if (!container) return;
+            container.innerHTML = '';
+
+            const fillSeq = getSeatFillSequence();
+            const seatedList = fillSeq.filter(s => s.student);
+            const rowsToPrint = filteredOnly
+                ? seatedList.filter(s => doesSeatMatchFilters(s))
+                : seatedList;
+
+            // Header
+            const header = document.createElement('div');
+            header.className = 'print-header';
+
+            const leftHead = document.createElement('div');
+            const title = document.createElement('h1');
+            title.className = 'print-title';
+            title.textContent = filteredOnly ? 'Arena Seating List (Filtered)' : 'Arena Seating List';
+
+            const subtitle = document.createElement('div');
+            subtitle.className = 'print-subtitle';
+            const orderText = seatingOrderMode === 'sheet'
+                ? 'Sheet groups (A then N)'
+                : ((getActiveOrderArray() || []).filter(c => categoryOrder.includes(c)).join(' \u2192 ') + (separateGroupsAN ? ' (all A, then N)' : ' (A then N each)'));
+            const fillText = rowFillMode === 'snake' ? 'Snake (L\u2192R, R\u2192L)' : 'All Left \u2192 Right';
+            const innerText = innerSortMode === 'position' ? '1st \u2192 2nd \u2192 3rd \u2192 Grades only' : 'Sheet Order';
+            const parts = [orderText, fillText, innerText];
+
+            if (filteredOnly) {
+                const fParts = [];
+                if (activeCategoryFilter) fParts.push(`Category: ${activeCategoryFilter}`);
+                if (activeAwardFilter) {
+                    const af = AWARD_FILTERS.find(f => f.key === activeAwardFilter);
+                    fParts.push(`Award: ${af ? af.label : activeAwardFilter}`);
+                }
+                if (activeScoreFilter) {
+                    const sf = SCORE_FILTERS.find(f => f.key === activeScoreFilter);
+                    fParts.push(`Score: ${sf ? sf.label : activeScoreFilter}`);
+                }
+                if (fParts.length) parts.push(`Filters: ${fParts.join(', ')}`);
+            }
+            subtitle.textContent = parts.join('  \u2022  ');
+
+            leftHead.appendChild(title);
+            leftHead.appendChild(subtitle);
+
+            const meta = document.createElement('div');
+            meta.className = 'print-meta';
+            const totalLine = document.createElement('div');
+            totalLine.style.fontWeight = '700';
+            totalLine.textContent = `Total Students: ${rowsToPrint.length} / ${seatedList.length}`;
+            const dateLine = document.createElement('div');
+            dateLine.textContent = `Printed: ${new Date().toLocaleString()}`;
+            meta.appendChild(totalLine);
+            meta.appendChild(dateLine);
+
+            header.appendChild(leftHead);
+            header.appendChild(meta);
+            container.appendChild(header);
+
+            // Page 1: Full 2D Arena Seating Map showing Seat #, Chest, Block aisles & Direction arrows
+            container.appendChild(buildPrintSeatingMap(filteredOnly));
+
+            // Page 2+: Detailed Student Table (repeat header note on table page)
+            const table = document.createElement('table');
+            table.className = 'print-table';
+
+            const thead = document.createElement('thead');
+            const htr = document.createElement('tr');
+            const columns = [
+                { text: 'Seat #', cls: 'print-num' },
+                { text: 'Row / Seat', cls: 'print-num' },
+                { text: 'Chest', cls: 'print-num' },
+                { text: 'Student Name', cls: '' },
+                { text: 'Category', cls: '' },
+                { text: 'Points', cls: 'print-num' },
+                { text: 'Point Range', cls: 'print-num' },
+                { text: 'Positions & Grades', cls: '' }
+            ];
+            columns.forEach(col => {
+                const th = document.createElement('th');
+                if (col.cls) th.className = col.cls;
+                th.textContent = col.text;
+                htr.appendChild(th);
+            });
+            thead.appendChild(htr);
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
+            let lastRowNum = null;
+
+            if (rowsToPrint.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 8;
+                td.style.textAlign = 'center';
+                td.style.padding = '16px';
+                td.textContent = 'No students match the current selection.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+            } else {
+                rowsToPrint.forEach(seat => {
+                    const st = seat.student;
+                    // Add subtle row-divider banner when printing full seating list
+                    if (!filteredOnly && seat.row !== lastRowNum) {
+                        lastRowNum = seat.row;
+                        const dir = (rowFillMode === 'snake' && seat.row % 2 === 0) ? 'Right \u2192 Left' : 'Left \u2192 Right';
+                        const gtr = document.createElement('tr');
+                        gtr.className = 'print-group-row';
+                        const gtd = document.createElement('td');
+                        gtd.colSpan = 8;
+                        gtd.textContent = `Row ${seat.row} (${dir})`;
+                        gtr.appendChild(gtd);
+                        tbody.appendChild(gtr);
+                    }
+
+                    const tr = document.createElement('tr');
+                    const style = getCategoryStyle(st.category);
+                    const grp = getChestGroup(st);
+                    const seatNum = (typeof seat.fillIndex === 'number' ? seat.fillIndex : seat.index) + 1;
+                    const rangeLabel = getStudentPointRangeLabel(st);
+                    const badges = parsePositionsAndGrades(st.positionsAndGrades);
+                    const posText = badges.length > 0 ? badges.map(b => b.text).join(', ') : '\u2014';
+
+                    // Seat #
+                    const tdNum = document.createElement('td');
+                    tdNum.className = 'print-num';
+                    tdNum.style.fontWeight = '700';
+                    tdNum.textContent = seatNum;
+
+                    // Row / Seat
+                    const tdLoc = document.createElement('td');
+                    tdLoc.className = 'print-num';
+                    tdLoc.textContent = `R${seat.row} \u00B7 S${seat.col}`;
+
+                    // Chest
+                    const tdChest = document.createElement('td');
+                    tdChest.className = 'print-num';
+                    tdChest.textContent = st.chest || '\u2014';
+
+                    // Student Name
+                    const tdName = document.createElement('td');
+                    tdName.style.fontWeight = '600';
+                    tdName.textContent = st.name || '\u2014';
+
+                    // Category + Group A/N
+                    const tdCat = document.createElement('td');
+                    tdCat.style.whiteSpace = 'nowrap';
+                    const dot = document.createElement('span');
+                    dot.className = 'print-cat-dot';
+                    dot.style.backgroundColor = style.hex;
+                    const catSpan = document.createElement('span');
+                    catSpan.textContent = grp ? `${normalizeCategory(st.category)} (${grp})` : normalizeCategory(st.category);
+                    tdCat.appendChild(dot);
+                    tdCat.appendChild(catSpan);
+
+                    // Points
+                    const tdPts = document.createElement('td');
+                    tdPts.className = 'print-num';
+                    tdPts.style.fontWeight = '700';
+                    tdPts.textContent = st.point !== '' ? st.point : '\u2014';
+
+                    // Point Range
+                    const tdRange = document.createElement('td');
+                    tdRange.className = 'print-num';
+                    const rangePill = document.createElement('span');
+                    rangePill.className = 'print-range-pill';
+                    rangePill.textContent = rangeLabel;
+                    tdRange.appendChild(rangePill);
+
+                    // Positions & Grades
+                    const tdPos = document.createElement('td');
+                    tdPos.textContent = posText;
+
+                    tr.appendChild(tdNum);
+                    tr.appendChild(tdLoc);
+                    tr.appendChild(tdChest);
+                    tr.appendChild(tdName);
+                    tr.appendChild(tdCat);
+                    tr.appendChild(tdPts);
+                    tr.appendChild(tdRange);
+                    tr.appendChild(tdPos);
+                    tbody.appendChild(tr);
+                });
+            }
+
+            table.appendChild(tbody);
+            container.appendChild(table);
+        }
+
+        function updatePrintButtonLabels() {
+            const allLbl = document.getElementById('btn-print-all-label');
+            const filteredBtn = document.getElementById('btn-print-filtered');
+            const filteredLbl = document.getElementById('btn-print-filtered-label');
+            const excelAllLbl = document.getElementById('btn-excel-all-label');
+            const excelFilteredBtn = document.getElementById('btn-excel-filtered');
+            const excelFilteredLbl = document.getElementById('btn-excel-filtered-label');
+            const totalSeated = seats.filter(s => s.student).length;
+            if (allLbl) allLbl.textContent = `Print Seating List (${totalSeated})`;
+            if (excelAllLbl) excelAllLbl.textContent = `Download Excel (${totalSeated})`;
+
+            const hasFilter = Boolean(activeAwardFilter || activeScoreFilter || (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__'));
+            const filteredCount = hasFilter ? seats.filter(s => s.student && doesSeatMatchFilters(s)).length : 0;
+
+            if (filteredBtn && filteredLbl) {
+                if (hasFilter) {
+                    filteredLbl.textContent = `Print Filtered Only (${filteredCount})`;
+                    filteredBtn.classList.remove('hidden');
+                } else {
+                    filteredBtn.classList.add('hidden');
+                }
+            }
+            if (excelFilteredBtn && excelFilteredLbl) {
+                if (hasFilter) {
+                    excelFilteredLbl.textContent = `Excel Filtered Only (${filteredCount})`;
+                    excelFilteredBtn.classList.remove('hidden');
+                } else {
+                    excelFilteredBtn.classList.add('hidden');
+                }
+            }
+        }
+
+        function triggerPrint(filteredOnly = false) {
+            printPreparedByButton = true;
+            buildPrintView(filteredOnly);
+            window.print();
+            setTimeout(() => { printPreparedByButton = false; }, 500);
+        }
+
+        // Build structured rows for Excel (.xlsx) / CSV export matching current seating order
+        function buildExportData(filteredOnly = false) {
+            const fillSeq = getSeatFillSequence();
+            const seatedList = fillSeq.filter(s => s.student);
+            const rowsToExport = filteredOnly
+                ? seatedList.filter(s => doesSeatMatchFilters(s))
+                : seatedList;
+
+            const listHeaders = [
+                'Seat #', 'Row', 'Seat', 'Block', 'Row / Seat', 'Row Direction',
+                'Chest', 'Group', 'Student Name', 'Category',
+                'Points', 'Point Range', 'Position Tier', 'Positions & Grades', 'Sheet #'
+            ];
+
+            const listRows = rowsToExport.map(seat => {
+                const st = seat.student;
+                const seatNum = (typeof seat.fillIndex === 'number' ? seat.fillIndex : seat.index) + 1;
+                const dir = (rowFillMode === 'snake' && seat.row % 2 === 0) ? 'Right \u2192 Left' : 'Left \u2192 Right';
+                const pts = getStudentScoreValue(st);
+                const badges = parsePositionsAndGrades(st.positionsAndGrades);
+                const posText = badges.length > 0 ? badges.map(b => b.text).join(', ') : '';
+                const tierInfo = POSITION_TIER_LABELS[getStudentPositionTier(st)] || POSITION_TIER_LABELS[4];
+                return [
+                    seatNum,
+                    seat.row,
+                    seat.col,
+                    seat.block ? seat.block.letter : getBlockInfo(seat.col).letter,
+                    `R${seat.row} \u00B7 S${seat.col}`,
+                    dir,
+                    st.chest || '',
+                    getChestGroup(st),
+                    st.name || '',
+                    normalizeCategory(st.category),
+                    Number.isNaN(pts) ? '' : pts,
+                    getStudentPointRangeLabel(st),
+                    tierInfo.text,
+                    posText,
+                    st.sheetOrder || ''
+                ];
+            });
+
+            // 2D Seating Map sheet (11 rows x 20 cols with 3 aisle spacer cols)
+            const mapAoA = [];
+            const stageRow = new Array(24).fill('');
+            stageRow[7] = 'STAGE';
+            mapAoA.push(stageRow);
+            mapAoA.push(new Array(24).fill(''));
+
+            const blockRow = new Array(24).fill('');
+            blockRow[1] = 'Block A (1\u20135)';
+            blockRow[7] = 'Block B (6\u201310)';
+            blockRow[13] = 'Block C (11\u201315)';
+            blockRow[19] = 'Block D (16\u201320)';
+            mapAoA.push(blockRow);
+
+            const colHdrRow = ['Row / Col'];
+            for (let c = 1; c <= COLS; c++) {
+                colHdrRow.push(c);
+                if (c === 5 || c === 10 || c === 15) colHdrRow.push('');
+            }
+            mapAoA.push(colHdrRow);
+
+            for (let r = 1; r <= ROWS; r++) {
+                const isReverse = rowFillMode === 'snake' && (r % 2 === 0);
+                const rArr = [`ROW ${r} (${isReverse ? '\u2190 R\u2013L' : 'L\u2013R \u2192'})`];
+                for (let c = 1; c <= COLS; c++) {
+                    const seat = seats[(r - 1) * COLS + (c - 1)];
+                    const seatNum = (seat && typeof seat.fillIndex === 'number' ? seat.fillIndex : ((r - 1) * COLS + (c - 1))) + 1;
+                    if (!seat || !seat.student) {
+                        rArr.push(`#${seatNum} EMPTY`);
+                    } else if (filteredOnly && !doesSeatMatchFilters(seat)) {
+                        rArr.push(`[#${seatNum}]`);
+                    } else {
+                        rArr.push(`#${seatNum} ${seat.student.chest}`);
+                    }
+                    if (c === 5 || c === 10 || c === 15) rArr.push('');
+                }
+                mapAoA.push(rArr);
+            }
+
+            // Summary sheet
+            const orderText = seatingOrderMode === 'sheet'
+                ? 'Sheet groups (A then N)'
+                : ((getActiveOrderArray() || []).filter(c => categoryOrder.includes(c)).join(' \u2192 ') + (separateGroupsAN ? ' (all A, then N)' : ' (A then N each)'));
+            const fillText = rowFillMode === 'snake' ? 'Snake (L\u2192R, R\u2192L)' : 'All Left \u2192 Right';
+            const innerText = innerSortMode === 'position' ? '1st \u2192 2nd \u2192 3rd \u2192 Grades only' : 'Sheet Order';
+
+            const summaryAoA = [
+                ['Arena 3D Seating Map \u2014 Summary'],
+                ['Exported At', new Date().toLocaleString()],
+                ['Category Order', orderText],
+                ['Row Fill Direction', fillText],
+                ['Inside-Category Sort', innerText],
+                ['Scope', filteredOnly ? 'Filtered Students Only' : 'All Seated Students'],
+                ['Students Exported', rowsToExport.length],
+                ['Total Seated', seatedList.length],
+                ['Empty Seats', seats.length - seatedList.length],
+                [],
+                ['Category Counts', 'Group A', 'Group N', 'Total']
+            ];
+
+            categoryOrder.forEach(catNorm => {
+                let a = 0, n = 0, total = 0;
+                rowsToExport.forEach(s => {
+                    if (normalizeCategory(s.student.category) !== catNorm) return;
+                    total++;
+                    const g = getChestGroup(s.student);
+                    if (g === 'A') a++;
+                    else if (g === 'N') n++;
+                });
+                summaryAoA.push([catNorm, a, n, total]);
+            });
+
+            summaryAoA.push([], ['Point Range', 'Students']);
+            SCORE_FILTERS.forEach(f => {
+                const cnt = rowsToExport.filter(s => {
+                    const p = getStudentScoreValue(s.student);
+                    return !Number.isNaN(p) && f.test(p);
+                }).length;
+                summaryAoA.push([f.label, cnt]);
+            });
+
+            summaryAoA.push([], ['Position Tier', 'Students']);
+            Object.entries(POSITION_TIER_LABELS).forEach(([k, info]) => {
+                const tier = Number(k);
+                const cnt = rowsToExport.filter(s => getStudentPositionTier(s.student) === tier).length;
+                if (cnt > 0 || tier < 4) summaryAoA.push([info.text, cnt]);
+            });
+
+            return { listHeaders, listRows, mapAoA, summaryAoA };
+        }
+
+        function escapeCsvCell(value) {
+            const str = String(value == null ? '' : value);
+            if (/[",\r\n]/.test(str)) {
+                return `"${str.replace(/"/g, '""')}"`;
+            }
+            return str;
+        }
+
+        function downloadExcel(filteredOnly = false) {
+            const { listHeaders, listRows, mapAoA, summaryAoA } = buildExportData(filteredOnly);
+            const stamp = new Date().toISOString().slice(0, 10);
+            const prefix = filteredOnly ? 'arena_seating_filtered' : 'arena_seating_list';
+
+            if (typeof window.XLSX !== 'undefined' && window.XLSX && window.XLSX.utils) {
+                const wb = window.XLSX.utils.book_new();
+
+                // Sheet 1: Seating List
+                const listAoA = [listHeaders, ...listRows];
+                const wsList = window.XLSX.utils.aoa_to_sheet(listAoA);
+                wsList['!cols'] = [
+                    { wch: 7 }, { wch: 5 }, { wch: 5 }, { wch: 6 }, { wch: 10 }, { wch: 13 },
+                    { wch: 9 }, { wch: 6 }, { wch: 28 }, { wch: 15 },
+                    { wch: 7 }, { wch: 11 }, { wch: 13 }, { wch: 38 }, { wch: 8 }
+                ];
+                window.XLSX.utils.book_append_sheet(wb, wsList, 'Seating List');
+
+                // Sheet 2: Seating Map
+                const wsMap = window.XLSX.utils.aoa_to_sheet(mapAoA);
+                wsMap['!merges'] = [
+                    { s: { r: 0, c: 7 }, e: { r: 0, c: 17 } },  // STAGE
+                    { s: { r: 2, c: 1 }, e: { r: 2, c: 5 } },   // Block A
+                    { s: { r: 2, c: 7 }, e: { r: 2, c: 11 } },  // Block B
+                    { s: { r: 2, c: 13 }, e: { r: 2, c: 17 } }, // Block C
+                    { s: { r: 2, c: 19 }, e: { r: 2, c: 23 } }  // Block D
+                ];
+                const mapCols = [{ wch: 16 }];
+                for (let c = 1; c <= COLS; c++) {
+                    mapCols.push({ wch: 11 });
+                    if (c === 5 || c === 10 || c === 15) mapCols.push({ wch: 2.5 });
+                }
+                wsMap['!cols'] = mapCols;
+                window.XLSX.utils.book_append_sheet(wb, wsMap, 'Seating Map');
+
+                // Sheet 3: Summary
+                const wsSum = window.XLSX.utils.aoa_to_sheet(summaryAoA);
+                wsSum['!cols'] = [{ wch: 24 }, { wch: 46 }, { wch: 10 }, { wch: 10 }];
+                window.XLSX.utils.book_append_sheet(wb, wsSum, 'Summary');
+
+                window.XLSX.writeFile(wb, `${prefix}_${stamp}.xlsx`);
+                return;
+            }
+
+            // Offline fallback: UTF-8 BOM CSV opens cleanly in Excel with Unicode intact
+            const csvLines = [listHeaders, ...listRows].map(r => r.map(escapeCsvCell).join(','));
+            const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${prefix}_${stamp}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
         function hasAnyHighlightFilter() {
             return Boolean(activeCategoryFilter || activeAwardFilter || activeScoreFilter);
         }
@@ -1343,6 +2374,7 @@
 
             const showClear = Boolean(activeAwardFilter || activeScoreFilter);
             clearBtn.classList.toggle('hidden', !showClear);
+            updatePrintButtonLabels();
 
             // Show matching names list whenever any student filter is active
             const showNamesList = Boolean(activeAwardFilter || activeScoreFilter || (activeCategoryFilter && activeCategoryFilter !== '__EMPTY__'));
@@ -1683,6 +2715,13 @@
                 catEl.style.backgroundColor = `${style.hex}24`;
                 catEl.style.color = style.hex;
                 catEl.style.borderColor = `${style.hex}66`;
+
+                const tierInfo = POSITION_TIER_LABELS[getStudentPositionTier(st)] || POSITION_TIER_LABELS[4];
+                const tierEl = document.getElementById('inspector-tier');
+                if (tierEl) {
+                    tierEl.textContent = tierInfo.text;
+                    tierEl.className = `text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${tierInfo.cls}`;
+                }
 
                 const badgesEl = document.getElementById('inspector-badges');
                 badgesEl.innerHTML = '';
@@ -2126,12 +3165,6 @@
             dirLight.shadow.camera.bottom = -d;
             scene.add(dirLight);
 
-            const stageSpot = new THREE.SpotLight(0x38bdf8, 1.4, 50, Math.PI / 4, 0.6);
-            stageSpot.position.set(0, 14, -5);
-            stageSpot.target.position.set(0, 1, -15);
-            scene.add(stageSpot);
-            scene.add(stageSpot.target);
-
             // Raycaster
             raycaster = new THREE.Raycaster();
             mouse = new THREE.Vector2();
@@ -2236,6 +3269,14 @@
                 });
             });
 
+            // Inside-Category Sort Controls (1st→2nd→3rd→Grades vs Sheet Order)
+            document.querySelectorAll('[data-inner-sort]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    innerSortMode = btn.dataset.innerSort;
+                    reapplySeatingOrder();
+                });
+            });
+
             document.getElementById('btn-toggle-custom-order').addEventListener('click', () => {
                 const drawer = document.getElementById('custom-order-drawer');
                 const chevron = document.getElementById('custom-order-chevron');
@@ -2249,6 +3290,17 @@
                     seatingOrderMode = 'bidaya-to-aliya';
                 }
                 reapplySeatingOrder();
+            });
+
+            // Print & Excel Export Buttons & Ctrl+P handler
+            document.getElementById('btn-print-top').addEventListener('click', () => triggerPrint(false));
+            document.getElementById('btn-print-all').addEventListener('click', () => triggerPrint(false));
+            document.getElementById('btn-print-filtered').addEventListener('click', () => triggerPrint(true));
+            document.getElementById('btn-excel-top').addEventListener('click', () => downloadExcel(false));
+            document.getElementById('btn-excel-all').addEventListener('click', () => downloadExcel(false));
+            document.getElementById('btn-excel-filtered').addEventListener('click', () => downloadExcel(true));
+            window.addEventListener('beforeprint', () => {
+                if (!printPreparedByButton) buildPrintView(false);
             });
 
             setupSearch();
